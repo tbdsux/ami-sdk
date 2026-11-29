@@ -1,0 +1,16 @@
+# API keys for the live tests
+.env
+.env.*
+
+# Build and test output
+*.test
+*.out
+/bin/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+
+# Local Claude Code settings
+.claude/settings.local.json
