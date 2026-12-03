@@ -12,6 +12,41 @@ go get github.com/tbdsux/ami-sdk
 
 Requires Go 1.23+.
 
+## API keys
+
+Sign up with a provider, then create a key in its dashboard. The environment variable each provider's live tests read is listed under [Providers](#providers).
+
+| Provider | Get a key | How to get one | API docs |
+|---|---|---|---|
+| [Exa](https://exa.ai) | [dashboard.exa.ai/api-keys](https://dashboard.exa.ai/api-keys) | [Quickstart](https://exa.ai/docs/get-started/quickstart) | [exa.ai/docs](https://exa.ai/docs) |
+| [Tavily](https://www.tavily.com) | [app.tavily.com](https://app.tavily.com) | [Quickstart](https://docs.tavily.com/documentation/quickstart) | [docs.tavily.com](https://docs.tavily.com) |
+| [Parallel](https://parallel.ai) | [platform.parallel.ai](https://platform.parallel.ai), under Settings | [FAQ](https://docs.parallel.ai/resources/faqs) | [docs.parallel.ai](https://docs.parallel.ai) |
+| [Linkup](https://www.linkup.so) | [app.linkup.so](https://app.linkup.so) | [Authentication](https://docs.linkup.so/pages/documentation/platform/authentication) | [docs.linkup.so](https://docs.linkup.so) |
+| [TinyFish](https://www.tinyfish.ai) | [agent.tinyfish.ai/api-keys](https://agent.tinyfish.ai/api-keys) | [Authentication](https://docs.tinyfish.ai/authentication) | [docs.tinyfish.ai](https://docs.tinyfish.ai) |
+| [Firecrawl](https://www.firecrawl.dev) | [firecrawl.dev/app/api-keys](https://www.firecrawl.dev/app/api-keys) | [Authentication](https://docs.firecrawl.dev/api-reference/v2-introduction) | [docs.firecrawl.dev](https://docs.firecrawl.dev) |
+| [Valyu](https://www.valyu.ai) | [platform.valyu.ai](https://platform.valyu.ai) | [Quickstart](https://docs.valyu.ai/quickstart) | [docs.valyu.ai](https://docs.valyu.ai/api-reference/overview) |
+| [You.com](https://you.com) | [you.com/platform/api-keys](https://you.com/platform/api-keys) | [API keys](https://you.com/docs/administration/api-keys) | [you.com/docs](https://you.com/docs/) |
+| [Serper](https://serper.dev) | [serper.dev/api-keys](https://serper.dev/api-keys) | none | [Playground](https://serper.dev/playground) |
+| [Jina](https://jina.ai) | [jina.ai/api-dashboard](https://jina.ai/api-dashboard) | [Reader](https://jina.ai/reader/) | [docs.jina.ai](https://docs.jina.ai) |
+| [Olostep](https://www.olostep.com) | [olostep.com/dashboard](https://www.olostep.com/dashboard/) | [Authentication](https://docs.olostep.com/get-started/authentication) | [docs.olostep.com](https://docs.olostep.com) |
+| [Spider](https://spider.cloud) | [spider.cloud/api-keys](https://spider.cloud/api-keys/) | [Authentication](https://spider.cloud/docs/core/authentication/) | [spider.cloud/docs/api](https://spider.cloud/docs/api/) |
+| [Browserbase](https://www.browserbase.com) | [browserbase.com/settings](https://www.browserbase.com/settings) | [Getting started](https://docs.browserbase.com/welcome/getting-started) | [docs.browserbase.com](https://docs.browserbase.com/reference/api/overview) |
+| [Brave](https://brave.com/search/api/) | [api-dashboard.search.brave.com/app/keys](https://api-dashboard.search.brave.com/app/keys) | [Authentication](https://api-dashboard.search.brave.com/documentation/guides/authentication) | [Brave docs](https://api-dashboard.search.brave.com/documentation) |
+| [Perplexity](https://www.perplexity.ai/api-platform) | [console.perplexity.ai/project/keys](https://console.perplexity.ai/project/keys) | [API key management](https://docs.perplexity.ai/docs/admin/api-key-management) | [docs.perplexity.ai](https://docs.perplexity.ai) |
+| [SerpApi](https://serpapi.com) | [serpapi.com/manage-api-key](https://serpapi.com/manage-api-key) | [Getting started](https://serpapi.com/blog/getting-started-with-serpapi-the-web-search-api/) | [serpapi.com/search-api](https://serpapi.com/search-api) |
+| [SearXNG](https://github.com/searxng/searxng) | no key, self-hosted | [Installation](https://docs.searxng.org/admin/installation.html) | [Search API](https://docs.searxng.org/dev/search_api.html) |
+| [Cloudflare](https://www.cloudflare.com/products/browser-run/) | [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) | [Get started](https://developers.cloudflare.com/browser-run/get-started/), [find your account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/) | [API reference](https://developers.cloudflare.com/api/resources/browser_rendering/) |
+| [Bright Data](https://brightdata.com) | [brightdata.com/cp/setting/users](https://brightdata.com/cp/setting/users) | [Authentication](https://docs.brightdata.com/api-reference/authentication) | [docs.brightdata.com](https://docs.brightdata.com) |
+
+A few providers need more than a key:
+
+- **Brave:** subscribe to a plan before you create a key. Search needs the Search plan; `Answer`, `AnswerStream` and the research calls need the Answers plan.
+- **Perplexity:** the key works only once the project has API credits.
+- **Serper:** has no public docs; the playground shows each request.
+- **SearXNG:** add `json` to [`search.formats`](https://docs.searxng.org/admin/settings/settings_search.html) in your instance's `settings.yml`, or JSON requests return 403.
+- **Cloudflare:** create a token with the Browser Rendering - Edit permission (newer docs call it Browser Run - Edit), and copy your account ID.
+- **Bright Data:** also create a [SERP API zone](https://docs.brightdata.com/products/serp-api/quickstart) for search and a [Web Unlocker zone](https://docs.brightdata.com/products/web-unlocker/quickstart) for scrape, and pass their names as `SerpZone` and `UnlockerZone`. Only account admins can create keys.
+
 ## Quick start
 
 ```go

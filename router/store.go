@@ -19,6 +19,8 @@ type settings struct {
 
 var defaultSettings = settings{Fallback: true, Timeout: 120, LongTimeout: 600, RetentionDays: 30}
 
+const defaultAppName = "AMI Router"
+
 // timeoutFor returns how long a call to capability may take.
 func (s settings) timeoutFor(capability string) time.Duration {
 	if capability == "crawl" || capability == "research" {
