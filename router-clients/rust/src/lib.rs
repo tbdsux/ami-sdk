@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
-use std::io::{BufRead, BufReader, Lines};
+use std::io::{self, BufRead, BufReader, Lines, Read, Take};
 use ureq::http;
 
 /// Caps an error or reply read, so a runaway body can't exhaust memory.
@@ -177,11 +177,22 @@ impl Response {
     }
 }
 
-/// Calls one router with one API key from its dashboard.
+/// Calls one router with one API key from its dashboard. Cloning is cheap and
+/// shares the connection pool, so clone it into `spawn_blocking`.
+#[derive(Clone)]
 pub struct Client {
     base_url: String,
     auth: String,
     agent: ureq::Agent,
+}
+
+// Not derived: that would print the API key.
+impl fmt::Debug for Client {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Client")
+            .field("base_url", &self.base_url)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Client {
@@ -191,10 +202,17 @@ impl Client {
             .http_status_as_error(false)
             .build();
 
+        Self::with_agent(base_url, api_key, config.into())
+    }
+
+    /// Like [`Client::new`], with your own agent, for timeouts, a proxy or TLS
+    /// settings. Build it with `http_status_as_error(false)`, or error replies
+    /// lose the router's message and attempts.
+    pub fn with_agent(base_url: &str, api_key: &str, agent: ureq::Agent) -> Self {
         Client {
             base_url: base_url.trim_end_matches('/').to_string(),
             auth: format!("Bearer {api_key}"),
-            agent: config.into(),
+            agent,
         }
     }
 
@@ -242,7 +260,11 @@ impl Client {
             .header("Authorization", &self.auth)
             .call()?;
 
-        Ok(ok(res)?.body_mut().read_json()?)
+        Ok(ok(res)?
+            .body_mut()
+            .with_config()
+            .limit(MAX_BODY)
+            .read_json()?)
     }
 
     fn post(
@@ -281,24 +303,31 @@ impl Client {
         let sse = res
             .headers()
             .get("content-type")
-            .is_some_and(|v| v.as_bytes().starts_with(b"text/event-stream"));
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/event-stream"));
 
         // A job still pending before the first chunk comes back as plain JSON.
         if !sse {
             let status = res.status().as_u16();
-            res.body_mut().read_json::<Response>()?.check(status)?;
+            res.body_mut()
+                .with_config()
+                .limit(MAX_BODY)
+                .read_json::<Response>()?
+                .check(status)?;
 
             return Ok(Stream {
                 lines: None,
                 event: String::new(),
+                data: Vec::new(),
             });
         }
 
-        let lines = BufReader::new(res.into_body().into_reader()).lines();
+        let lines = BufReader::new(res.into_body().into_reader().take(MAX_BODY)).lines();
 
         Ok(Stream {
             lines: Some(lines),
             event: String::new(),
+            data: Vec::new(),
         })
     }
 }
@@ -310,11 +339,9 @@ fn ok(mut res: http::Response<ureq::Body>) -> Result<http::Response<ureq::Body>,
     }
 
     let status = res.status().as_u16();
-    let text = res
-        .body_mut()
-        .with_config()
-        .limit(MAX_BODY)
-        .read_to_string()?;
+    let body = res.body_mut().with_config().limit(MAX_BODY).read_to_vec()?;
+    // Lossy, so an error page in another encoding still reports its status.
+    let text = String::from_utf8_lossy(&body);
     // A proxy in front of the router may answer with HTML instead of JSON.
     let out: Response = serde_json::from_str(&text).unwrap_or_default();
     let message = if out.error.is_empty() {
@@ -333,8 +360,11 @@ fn ok(mut res: http::Response<ureq::Body>) -> Result<http::Response<ureq::Body>,
 /// The chunks of a streamed answer or report. It ends after the last chunk,
 /// or with an error if the stream failed partway. Dropping it closes the connection.
 pub struct Stream {
-    lines: Option<Lines<BufReader<ureq::BodyReader<'static>>>>,
+    // Take caps the stream, so a runaway body can't exhaust memory.
+    lines: Option<Lines<BufReader<Take<ureq::BodyReader<'static>>>>>,
+    // The event being read: its name and data lines, sent on at the blank line that ends it.
     event: String,
+    data: Vec<String>,
 }
 
 impl Iterator for Stream {
@@ -353,26 +383,47 @@ impl Iterator for Stream {
 impl Stream {
     /// Reads lines until the next chunk, or the `done` event that ends the stream.
     fn read(&mut self) -> Result<Option<Chunk>, Error> {
-        let Some(lines) = self.lines.as_mut() else {
+        let Stream { lines, event, data } = self;
+        let Some(lines) = lines.as_mut() else {
             return Ok(None);
         };
         for line in lines {
             let line = line.map_err(ureq::Error::from)?;
             let line = line.trim_end_matches('\r');
             if let Some(name) = line.strip_prefix("event:") {
-                self.event = name.trim().to_string();
+                *event = name.trim().to_string();
+            } else if let Some(value) = line.strip_prefix("data:") {
+                data.push(value.strip_prefix(' ').unwrap_or(value).to_string());
+            } else if line.is_empty() && !data.is_empty() {
+                return dispatch(event, data);
             } else if line.is_empty() {
-                self.event.clear();
-            } else if let Some(data) = line.strip_prefix("data:") {
-                if self.event != "done" {
-                    return Ok(Some(serde_json::from_str(data)?));
-                }
-
-                serde_json::from_str::<Response>(data)?.check(200)?;
-                return Ok(None);
+                event.clear();
             }
         }
 
-        Ok(None)
+        // Like the Go SDK's reader, a last event without its blank line still counts.
+        if !data.is_empty() {
+            return dispatch(event, data);
+        }
+
+        // The router ends every stream it finishes with the done event.
+        let eof = io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "stream ended before the done event",
+        );
+        Err(ureq::Error::from(eof).into())
     }
+}
+
+/// Turns one event into a chunk, or ends the stream at the `done` event. An
+/// event's data lines join with newlines, as the SSE spec says.
+fn dispatch(event: &mut String, data: &mut Vec<String>) -> Result<Option<Chunk>, Error> {
+    let json = data.join("\n");
+    data.clear();
+    if std::mem::take(event) != "done" {
+        return Ok(Some(serde_json::from_str(&json)?));
+    }
+
+    serde_json::from_str::<Response>(&json)?.check(200)?;
+    Ok(None)
 }

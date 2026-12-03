@@ -2,7 +2,7 @@
 
 Rust client for the [AMI Router](https://github.com/tbdsux/ami-sdk/tree/main/router#readme). The router puts one HTTP API in front of many web search, scrape and research providers: it tries them in the order you set, and falls back to the next one when a provider fails.
 
-A blocking client built on `ureq` and `serde`. From async code, call it inside `spawn_blocking`.
+A blocking client built on `ureq` and `serde`. From async code, clone the client (cheap: clones share one connection pool) into `spawn_blocking`. For timeouts, a proxy or TLS settings, pass your own `ureq::Agent` to `Client::with_agent`.
 
 ## Install
 
@@ -66,7 +66,7 @@ Every method also reads `provider` and `raw`. Every `Response` has `provider`, t
   ```
 
 - **`Error::Transport`** means the request didn't reach the router, or its reply couldn't be read.
-- **A stream that fails partway** yields `Error::Router` with status 200, after the chunks that arrived.
+- **A stream that fails partway** yields `Error::Router` with status 200, after the chunks that arrived. One cut off before the router finishes it yields `Error::Transport` with an `UnexpectedEof` I/O error.
 
 ## Develop
 

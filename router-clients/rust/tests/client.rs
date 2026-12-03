@@ -6,13 +6,20 @@ use std::thread::{self, JoinHandle};
 
 /// Serves one reply the way the real router does, and returns the client and
 /// a handle that yields the request's lowercased headers and its JSON body.
-fn serve(status: &str, content_type: &str, body: &str) -> (Client, JoinHandle<(String, Value)>) {
+fn serve(
+    status: &str,
+    content_type: &str,
+    body: impl AsRef<[u8]>,
+) -> (Client, JoinHandle<(String, Value)>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let reply = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+    let body = body.as_ref();
+    let mut reply = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
-    );
+    )
+    .into_bytes();
+    reply.extend_from_slice(body);
 
     let got = thread::spawn(move || {
         let (mut conn, _) = listener.accept().unwrap();
@@ -32,7 +39,7 @@ fn serve(status: &str, content_type: &str, body: &str) -> (Client, JoinHandle<(S
 
         let mut body = vec![0; len];
         reader.read_exact(&mut body).unwrap();
-        conn.write_all(reply.as_bytes()).unwrap();
+        conn.write_all(&reply).unwrap();
         (
             request.to_ascii_lowercase(),
             serde_json::from_slice(&body).unwrap(),
@@ -135,4 +142,74 @@ fn stream_fails_partway() {
     assert_eq!(text, "Go was made at Google");
     assert_eq!(failed.as_deref(), Some("ami router: exa: connection reset"));
     assert_eq!(got.join().unwrap().1["stream"], json!(true));
+}
+
+#[test]
+fn stream_cut_off_before_done() {
+    // Also checks the content type is matched case-insensitively.
+    let (router, _) = serve(
+        "200 OK",
+        "Text/Event-Stream",
+        "data: {\"provider\":\"exa\",\"text\":\"Go was \"}\n\n",
+    );
+
+    let req = Request {
+        query: "go".into(),
+        ..Default::default()
+    };
+    let chunks: Vec<_> = router.clone().research_stream(&req).unwrap().collect();
+    assert_eq!(chunks[0].as_ref().unwrap().text, "Go was ");
+    match &chunks[1] {
+        Err(Error::Transport(ureq::Error::Io(e))) => {
+            assert_eq!(e.kind(), std::io::ErrorKind::UnexpectedEof)
+        }
+        other => panic!("got {other:?}, want an unexpected EOF"),
+    }
+    assert_eq!(chunks.len(), 2);
+}
+
+#[test]
+fn error_body_that_isnt_utf8() {
+    let (router, _) = serve("502 Bad Gateway", "text/html", b"\xff\xfe proxy error");
+
+    match router.search(&Request {
+        query: "go".into(),
+        ..Default::default()
+    }) {
+        Err(Error::Router {
+            status: 502,
+            message,
+            ..
+        }) => assert!(message.contains("proxy error"), "{message}"),
+        other => panic!("got {other:?}, want HTTP 502"),
+    }
+}
+
+#[test]
+fn data_split_over_lines() {
+    let (router, _) = serve(
+        "200 OK",
+        "text/event-stream",
+        "data: {\"provider\":\"exa\",\ndata: \"text\":\"Go\"}\n\nevent: done\ndata: {\"provider\":\"exa\"}\n\n",
+    );
+
+    let req = Request {
+        query: "go".into(),
+        ..Default::default()
+    };
+    let texts: Vec<String> = router
+        .answer_stream(&req)
+        .unwrap()
+        .map(|c| c.unwrap().text)
+        .collect();
+    assert_eq!(texts, ["Go"]);
+}
+
+#[test]
+fn debug_hides_the_api_key() {
+    let shown = format!("{:?}", Client::new("http://127.0.0.1:8090", "ami_secret"));
+    assert!(
+        shown.contains("127.0.0.1:8090") && !shown.contains("ami_secret"),
+        "{shown}"
+    );
 }
