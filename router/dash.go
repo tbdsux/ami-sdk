@@ -258,7 +258,7 @@ func setupPage(e *core.RequestEvent) error {
 	return render(e, "setup", view{
 		"Token":    e.Request.URL.Query().Get("token"),
 		"Settings": defaultSettings,
-		"Name":     "AMI Router",
+		"Name":     defaultAppName,
 	})
 }
 
@@ -338,7 +338,7 @@ func createAdmin(app core.App, email, password, name string, s settings) (*core.
 func parseSettings(r *http.Request) (string, settings) {
 	name := strings.TrimSpace(r.FormValue("app_name"))
 	if name == "" {
-		name = "AMI Router"
+		name = defaultAppName
 	}
 
 	return name, settings{

@@ -34,6 +34,11 @@ func register(app core.App) {
 		se.InstallerFunc = printSetupURL
 		bindRoutes(se.Router)
 
+		// PocketBase names a new app "Acme". Until setup saves a name, show the router's own.
+		if needsSetup(se.App) {
+			se.App.Settings().Meta.AppName = defaultAppName
+		}
+
 		return se.Next()
 	})
 }
