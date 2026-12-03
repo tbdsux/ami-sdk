@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
@@ -42,6 +43,10 @@ func bindRoutes(r *router.Router[*core.RequestEvent]) {
 	v1.BindFunc(requireKey)
 	v1.GET("/providers", handleProviders)
 	v1.POST("/{capability}", handleAPI)
+
+	r.GET("/favicon.svg", func(e *core.RequestEvent) error {
+		return e.Blob(http.StatusOK, "image/svg+xml", favicon)
+	})
 
 	// Not on /v1: API clients send a key, not a cookie, and aren't browsers.
 	pages := r.Group("")

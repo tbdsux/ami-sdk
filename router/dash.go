@@ -18,6 +18,9 @@ import (
 //go:embed templates
 var templateFS embed.FS
 
+//go:embed favicon.svg
+var favicon []byte
+
 // navLinks are the dashboard's sidebar links: path, label, then the name of
 // its icon in the "icon" template.
 var navLinks = [][3]string{
