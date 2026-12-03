@@ -120,7 +120,7 @@ export class RouterError extends Error {
   readonly body: ErrorReply;
 
   constructor(status: number, body: ErrorReply) {
-    super(`ami router: ${body.error ?? JSON.stringify(body)}`);
+    super(`ami router: ${body.error || JSON.stringify(body)}`);
     this.name = "RouterError";
     this.status = status;
     this.body = body;
@@ -192,46 +192,42 @@ export class Client {
 
   /** GET /v1/providers: the routing order for each endpoint. */
   async providers({ signal }: { signal?: AbortSignal } = {}): Promise<Record<string, string[]>> {
-    return (await this.#send("GET", "/v1/providers", undefined, signal)).json();
+    const res = await this.#send("GET", "/v1/providers", undefined, signal);
+    return check(parse(await res.text()), res.status) as Record<string, string[]>;
   }
 
   async #send(method: string, path: string, body?: object, signal?: AbortSignal): Promise<Response> {
-    const res = await this.fetch(this.baseURL + path, {
-      method,
-      signal,
-      headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
-      body: body && JSON.stringify(body),
-    });
+    const headers: Record<string, string> = { Authorization: `Bearer ${this.apiKey}` };
+    if (body) headers["Content-Type"] = "application/json";
+    // Called unbound: browsers throw "Illegal invocation" when fetch's `this` isn't the global.
+    const fetch = this.fetch;
+    const res = await fetch(this.baseURL + path, { method, signal, headers, body: body && JSON.stringify(body) });
     if (!res.ok) throw new RouterError(res.status, parse(await res.text()));
     return res;
   }
 
   async #post<T>(endpoint: string, body: object, { provider, raw, signal }: Options): Promise<T> {
     const res = await this.#send("POST", `/v1/${endpoint}`, { ...body, provider, raw }, signal);
-    return check(await res.json()) as T;
+    return check(parse(await res.text()), res.status) as T;
   }
 
   async *#stream(endpoint: string, body: object, { provider, raw, signal }: Options): AsyncGenerator<Chunk, void> {
     const res = await this.#send("POST", `/v1/${endpoint}`, { ...body, provider, raw, stream: true }, signal);
     // A job still pending before the first chunk comes back as plain JSON.
-    if (!res.body || !res.headers.get("content-type")?.startsWith("text/event-stream")) {
-      check(await res.json());
+    if (!res.body || !res.headers.get("content-type")?.toLowerCase().startsWith("text/event-stream")) {
+      check(parse(await res.text()), res.status);
       return;
     }
 
-    let event = "";
-    for await (const line of lines(res.body)) {
-      if (line.startsWith("event:")) event = line.slice(6).trim();
-      else if (line === "") event = "";
-      else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5));
-        if (event === "done") {
-          check(data, 200);
-          return;
-        }
-        yield data;
+    for await (const { event, data } of events(res.body)) {
+      if (event === "done") {
+        check(JSON.parse(data), 200);
+        return;
       }
+      yield JSON.parse(data);
     }
+
+    throw new RouterError(res.status, { error: "stream ended before the done event" });
   }
 }
 
@@ -242,13 +238,35 @@ function check(body: ErrorReply, status = 200): ErrorReply {
   return body;
 }
 
-/** An error reply as an object, even when a proxy in front sent HTML. */
+/** A reply as an object, even when a proxy in front sent HTML or other non-object text. */
 function parse(text: string): ErrorReply {
   try {
-    return JSON.parse(text);
+    const body: unknown = JSON.parse(text);
+    if (body !== null && typeof body === "object" && !Array.isArray(body)) return body;
   } catch {
-    return { error: text };
+    // not JSON: fall through
   }
+  return { error: text || "empty reply" };
+}
+
+/**
+ * Yields the server-sent events of a body: each one's name and its data lines
+ * joined with "\n", as the SSE spec says.
+ */
+async function* events(body: ReadableStream<BufferSource>): AsyncGenerator<{ event: string; data: string }> {
+  let event = "";
+  let data: string[] = [];
+  for await (const line of lines(body)) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+    else if (line === "") {
+      if (data.length) yield { event, data: data.join("\n") };
+      event = "";
+      data = [];
+    }
+  }
+  // Like the Go SDK's reader, a last event without its blank line still counts.
+  if (data.length) yield { event, data: data.join("\n") };
 }
 
 /**
@@ -265,6 +283,7 @@ async function* lines(body: ReadableStream<BufferSource>): AsyncGenerator<string
       buf = parts.pop() ?? "";
       yield* parts.map((l) => l.replace(/\r$/, ""));
     }
+    if (buf) yield buf.replace(/\r$/, "");
   } finally {
     reader.cancel().catch(() => {});
   }

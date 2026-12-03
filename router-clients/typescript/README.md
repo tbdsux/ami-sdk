@@ -62,7 +62,7 @@ Every options object also takes `provider`, `raw` and an `AbortSignal` as `signa
   }
   ```
 
-- **A stream that fails partway** throws `RouterError` with status 200, after the chunks that arrived.
+- **A stream that fails partway,** or is cut off before the router finishes it, throws `RouterError` with status 200, after the chunks that arrived.
 
 ## Develop
 
