@@ -29,6 +29,30 @@ The PocketBase admin is at `/_/` and uses the same login. Use it for more admins
 
 To listen somewhere else, use `go run . serve --http 0.0.0.0:8090`, or `serve yourdomain.com` for automatic HTTPS.
 
+## Run with Docker
+
+```bash
+cd router
+docker compose up -d
+docker compose logs router
+```
+
+The logs show the setup link. On a remote server, replace `localhost` in the link with the server's address. If the link expires before you use it, `docker compose restart router` prints a new one.
+
+- **Data** is kept in the `pb_data` volume, so it survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it. Back it up from the Backups page in the PocketBase admin, or copy the volume while the container is stopped.
+- **Updating:** `docker compose up -d --build` rebuilds the image from your checkout and restarts the container.
+- **Building without Compose:** the image builds from the repository root, because the router uses the SDK in the parent folder: `docker build -f router/Dockerfile -t ami-router .`
+- **The container** runs as a non-root user (uid 10001), listens on port 8090, and reports its health from `/api/health`.
+
+### HTTPS
+
+Put the router behind a reverse proxy that handles TLS, such as Caddy or nginx, and configure it as follows:
+
+- **Forward `X-Forwarded-Proto: https`,** so the session cookie is marked secure.
+- **Add `X-Forwarded-For` under "Trusted IP proxy headers"** in the PocketBase admin's Application settings. Otherwise every visitor shares the proxy's IP, so the sign-in limit of 5 a minute applies to everyone together.
+- **Raise the proxy's read timeout above the router's long timeout** (600 s by default) for crawl and research. nginx gives up after 60 s by default.
+- **Don't buffer streams.** The router sends `X-Accel-Buffering: no`, which tells nginx not to buffer them. Other proxies may need buffering turned off by hand.
+
 ## API
 
 Every endpoint takes a JSON body and an `Authorization: Bearer <key>` header.

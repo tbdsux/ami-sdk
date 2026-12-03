@@ -1,0 +1,11 @@
+# The build context is the repository root; send only the Go source.
+.git
+.github
+.claude
+**/.env
+**/.env.*
+**/pb_data
+router/router
+**/*.test
+**/*.out
+**/.DS_Store

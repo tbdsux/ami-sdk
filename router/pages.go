@@ -64,11 +64,17 @@ func overviewPage(e *core.RequestEvent) error {
 // serverURL is how a client on the admin's side reaches this server.
 func serverURL(e *core.RequestEvent) string {
 	scheme := "http"
-	if e.IsTLS() || e.Request.Header.Get("X-Forwarded-Proto") == "https" {
+	if isHTTPS(e) {
 		scheme = "https"
 	}
 
 	return scheme + "://" + e.Request.Host
+}
+
+// isHTTPS reports whether the browser reached the server over HTTPS, directly
+// or through a reverse proxy that terminates TLS.
+func isHTTPS(e *core.RequestEvent) bool {
+	return e.IsTLS() || e.Request.Header.Get("X-Forwarded-Proto") == "https"
 }
 
 // providerView is one provider card on the providers page. Saved secrets are

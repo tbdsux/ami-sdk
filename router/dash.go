@@ -117,7 +117,7 @@ func startSession(e *core.RequestEvent, admin *core.Record) error {
 		Path:     "/",
 		MaxAge:   int(admin.Collection().AuthToken.Duration),
 		HttpOnly: true,
-		Secure:   e.IsTLS(),
+		Secure:   isHTTPS(e),
 		SameSite: http.SameSiteLaxMode,
 	})
 

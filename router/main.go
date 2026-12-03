@@ -76,7 +76,9 @@ func printSetupURL(app core.App, installer *core.Record, baseURL string) error {
 		return err
 	}
 
-	url := strings.TrimRight(baseURL, "/") + "/setup?token=" + token
+	// In a container the server listens on 0.0.0.0, which browsers won't open.
+	host := strings.Replace(strings.TrimRight(baseURL, "/"), "://0.0.0.0", "://localhost", 1)
+	url := host + "/setup?token=" + token
 	_ = osutils.LaunchURL(url)
 	fmt.Printf("\nOpen this link to create the admin account (valid for 30 minutes):\n%s\n\n", url)
 
