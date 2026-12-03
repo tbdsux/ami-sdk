@@ -14,3 +14,7 @@
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Router app data and binary
+/router/pb_data/
+/router/router

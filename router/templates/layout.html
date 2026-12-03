@@ -1,0 +1,239 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.AppName}}</title>
+  <script>
+    // Runs before anything paints, so a dark page doesn't flash light first. A choice saved by the toggle beats the system setting.
+    document.documentElement.classList.toggle("dark",
+      (localStorage.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
+  </script>
+  {{/* shortcut: the fonts, Basecoat (shadcn/ui for plain HTML), Tailwind's browser build and htmx load from a CDN, so there's no build step; vendor them with the Tailwind CLI for offline installs. */}}
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass@5/index.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass-mono@5/index.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/basecoat.cdn.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/js/basecoat.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/js/select.min.js" defer></script>
+  <style type="text/tailwindcss">
+    /* Basecoat's dark theme follows the dark class on <html>, so Tailwind's dark: variant must too. */
+    @custom-variant dark (&:where(.dark, .dark *));
+
+    /* Basecoat's CDN build has no utilities of its own, so its tokens are mapped to Tailwind's, as its docs describe. */
+    @theme inline {
+      --color-background: var(--background);
+      --color-foreground: var(--foreground);
+      --color-card: var(--card);
+      --color-primary: var(--primary);
+      --color-primary-foreground: var(--primary-foreground);
+      --color-muted: var(--muted);
+      --color-muted-foreground: var(--muted-foreground);
+      --color-border: var(--border);
+      --color-destructive: var(--destructive);
+      --color-sidebar: var(--sidebar);
+      --color-sidebar-accent: var(--sidebar-accent);
+      --color-line: var(--line);
+    }
+
+    :root {
+      --radius: 0.5rem;
+      /* Overpass is drawn from the lettering on US highway signs. */
+      --font-sans: "Overpass Variable", ui-sans-serif, system-ui, sans-serif;
+      --font-mono: "Overpass Mono Variable", ui-monospace, monospace;
+    }
+
+    /* Each endpoint is a line with its own color, like on a transit map, and its providers are the stops. */
+    .line-search { --line: #2563eb; }
+    .line-scrape { --line: #a16207; }
+    .line-crawl { --line: #15803d; }
+    .line-answer { --line: #7c3aed; }
+    .line-research { --line: #db2777; }
+    /* Lighter shades on dark, with dark text on the chips to keep them readable. */
+    .dark .line-search { --line: #60a5fa; }
+    .dark .line-scrape { --line: #eab308; }
+    .dark .line-crawl { --line: #4ade80; }
+    .dark .line-answer { --line: #a78bfa; }
+    .dark .line-research { --line: #f472b6; }
+
+    @layer base {
+      *, ::before, ::after { border-color: var(--border); }
+    }
+
+    @layer components {
+      .page-title { @apply text-2xl font-semibold tracking-tight; }
+      .lead { @apply mt-1.5 max-w-prose text-sm text-muted-foreground; }
+      .dot { @apply inline-block size-2 shrink-0 rounded-full bg-line; }
+      .line-chip { @apply inline-flex h-6 items-center rounded-full bg-line px-2.5 text-sm font-semibold text-white capitalize dark:text-background; }
+      .code { @apply overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-xs leading-relaxed; }
+      .table th { @apply text-xs text-muted-foreground; }
+      /* Edge draws its own reveal eye in password fields; the "reveal" button replaces it. */
+      input::-ms-reveal { display: none; }
+      .table :is(th, td):first-child { @apply ps-4; }
+      .table :is(th, td):last-child { @apply pe-4; }
+
+      /* A route draws its providers as stops on the line. The filled stop is tried first; a hollow grey one is off. */
+      .stops > li { @apply relative flex min-h-12 items-center gap-2 py-1.5 ps-9; }
+      .stops > li::before { @apply absolute start-[0.875rem] top-0 bottom-0 w-1 bg-line content-['']; }
+      .stops > li:first-child::before { @apply top-1/2; }
+      .stops > li:last-child::before { @apply bottom-1/2; }
+      .stops > li:only-child::before { @apply hidden; }
+      .stops > li::after {
+        @apply absolute start-[0.5625rem] top-1/2 size-3.5 -translate-y-1/2 rounded-full border-[3px] border-line bg-card content-[''];
+      }
+      .stops > li.first::after { @apply start-[0.4375rem] size-[1.125rem] bg-line; }
+      .stops > li.off::after { @apply border-muted-foreground/40; }
+    }
+  </style>
+</head>
+<body class="bg-background text-foreground antialiased">
+{{end}}
+
+{{define "mark"}}
+<svg viewBox="0 0 24 24" class="size-6 shrink-0" aria-hidden="true">
+  <path d="M5 18h4c3 0 3-12 6-12h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="5" cy="18" r="3" fill="currentColor"/>
+  <circle cx="19" cy="6" r="2.5" fill="var(--background)" stroke="currentColor" stroke-width="2"/>
+</svg>
+{{end}}
+
+{{/* Icons from Hugeicons' free set (hugeicons.com, MIT). The argument is the icon's Hugeicons name. */}}
+{{define "icon"}}
+<svg viewBox="0 0 24 24" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+  stroke-linejoin="round" aria-hidden="true">
+  {{if eq . "dashboard-square-01"}}
+  <path d="M13.6903 19.4567C13.5 18.9973 13.5 18.4149 13.5 17.25C13.5 16.0851 13.5 15.5027 13.6903 15.0433C13.944 14.4307 14.4307 13.944 15.0433 13.6903C15.5027 13.5 16.0851 13.5 17.25 13.5C18.4149 13.5 18.9973 13.5 19.4567 13.6903C20.0693 13.944 20.556 14.4307 20.8097 15.0433C21 15.5027 21 16.0851 21 17.25C21 18.4149 21 18.9973 20.8097 19.4567C20.556 20.0693 20.0693 20.556 19.4567 20.8097C18.9973 21 18.4149 21 17.25 21C16.0851 21 15.5027 21 15.0433 20.8097C14.4307 20.556 13.944 20.0693 13.6903 19.4567Z"/>
+  <path d="M13.6903 8.95671C13.5 8.49728 13.5 7.91485 13.5 6.75C13.5 5.58515 13.5 5.00272 13.6903 4.54329C13.944 3.93072 14.4307 3.44404 15.0433 3.1903C15.5027 3 16.0851 3 17.25 3C18.4149 3 18.9973 3 19.4567 3.1903C20.0693 3.44404 20.556 3.93072 20.8097 4.54329C21 5.00272 21 5.58515 21 6.75C21 7.91485 21 8.49728 20.8097 8.95671C20.556 9.56928 20.0693 10.056 19.4567 10.3097C18.9973 10.5 18.4149 10.5 17.25 10.5C16.0851 10.5 15.5027 10.5 15.0433 10.3097C14.4307 10.056 13.944 9.56928 13.6903 8.95671Z"/>
+  <path d="M3.1903 19.4567C3 18.9973 3 18.4149 3 17.25C3 16.0851 3 15.5027 3.1903 15.0433C3.44404 14.4307 3.93072 13.944 4.54329 13.6903C5.00272 13.5 5.58515 13.5 6.75 13.5C7.91485 13.5 8.49728 13.5 8.95671 13.6903C9.56928 13.944 10.056 14.4307 10.3097 15.0433C10.5 15.5027 10.5 16.0851 10.5 17.25C10.5 18.4149 10.5 18.9973 10.3097 19.4567C10.056 20.0693 9.56928 20.556 8.95671 20.8097C8.49728 21 7.91485 21 6.75 21C5.58515 21 5.00272 21 4.54329 20.8097C3.93072 20.556 3.44404 20.0693 3.1903 19.4567Z"/>
+  <path d="M3.1903 8.95671C3 8.49728 3 7.91485 3 6.75C3 5.58515 3 5.00272 3.1903 4.54329C3.44404 3.93072 3.93072 3.44404 4.54329 3.1903C5.00272 3 5.58515 3 6.75 3C7.91485 3 8.49728 3 8.95671 3.1903C9.56928 3.44404 10.056 3.93072 10.3097 4.54329C10.5 5.00272 10.5 5.58515 10.5 6.75C10.5 7.91485 10.5 8.49728 10.3097 8.95671C10.056 9.56928 9.56928 10.056 8.95671 10.3097C8.49728 10.5 7.91485 10.5 6.75 10.5C5.58515 10.5 5.00272 10.5 4.54329 10.3097C3.93072 10.056 3.44404 9.56928 3.1903 8.95671Z"/>
+  {{else if eq . "plug-socket"}}
+  <path d="M17.854 12.16C17.471 12.6105 16.7631 12.6138 16.3165 12.1671L11.8329 7.68351C11.3862 7.23686 11.3895 6.529 11.84 6.14596L13.071 5.09939C13.9559 4.34704 15.0349 3.84824 16.2044 3.6509L16.9294 3.52858C17.614 3.41306 18.3339 3.65221 18.8475 4.16577L19.8342 5.15255C20.3478 5.66611 20.5869 6.38601 20.4714 7.07063L20.3491 7.79559C20.1518 8.9651 19.653 10.0441 18.9006 10.929L17.854 12.16Z"/>
+  <path d="M19.5 4.5L21.5 2.5"/>
+  <path d="M2.5 21.5L4.5 19.5"/>
+  <path d="M6.14596 11.84C6.52901 11.3895 7.23686 11.3862 7.68351 11.8329L12.1671 16.3165C12.6138 16.7631 12.6105 17.471 12.16 17.854L10.929 18.9006C10.0441 19.653 8.9651 20.1518 7.79559 20.3491L7.07063 20.4714C6.38601 20.5869 5.66611 20.3478 5.15255 19.8342L4.16577 18.8475C3.65221 18.3339 3.41306 17.614 3.52858 16.9294L3.6509 16.2044C3.84824 15.0349 4.34704 13.9559 5.09939 13.071L6.14596 11.84Z"/>
+  <path d="M8.5 12.5L10.5 10.5M11.5 15.5L13.5 13.5"/>
+  {{else if eq . "route-01"}}
+  <circle cx="18" cy="5" r="3"/>
+  <circle cx="6" cy="19" r="3"/>
+  <path d="M12 5H8.5C6.567 5 5 6.567 5 8.5C5 10.433 6.567 12 8.5 12H15.5C17.433 12 19 13.567 19 15.5C19 17.433 17.433 19 15.5 19H12"/>
+  {{else if eq . "key-01"}}
+  <path d="M15.5 14.5C18.8137 14.5 21.5 11.8137 21.5 8.5C21.5 5.18629 18.8137 2.5 15.5 2.5C12.1863 2.5 9.5 5.18629 9.5 8.5C9.5 9.38041 9.68962 10.2165 10.0303 10.9697L2.5 18.5V21.5H5.5V19.5H7.5V17.5H9.5L13.0303 13.9697C13.7835 14.3104 14.6196 14.5 15.5 14.5Z"/>
+  <path d="M17.5 6.5L16.5 7.5"/>
+  {{else if eq . "test-tube-01"}}
+  <path d="M8 2H16"/>
+  <path d="M16.2187 13.0044L15.9921 13.6151C15.5219 14.65 14.1115 15.7439 11.7609 14.3182C10.2471 13.4001 8.93663 12.6631 7.9997 13.16L7.21891 13.5412"/>
+  <path d="M14.5323 2V8.56602C14.5323 9.27829 14.5323 9.63442 14.6304 9.97222C14.7285 10.31 14.9197 10.612 15.3021 11.216L17.2861 14.35C19.4275 17.7326 20.4982 19.4238 19.7751 20.7119C19.0519 22 17.0317 22 12.9914 22H11.0086C6.96825 22 4.94807 22 4.22495 20.7119C3.50182 19.4238 4.57251 17.7326 6.71389 14.35L8.69792 11.216C9.08029 10.612 9.27148 10.31 9.36961 9.97222C9.46773 9.63442 9.46773 9.27829 9.46773 8.56602V2"/>
+  <path d="M15.125 19H15M15.25 19C15.25 19.1381 15.1381 19.25 15 19.25C14.8619 19.25 14.75 19.1381 14.75 19C14.75 18.8619 14.8619 18.75 15 18.75C15.1381 18.75 15.25 18.8619 15.25 19Z"/>
+  <path d="M10.125 17H10M10.25 17C10.25 17.1381 10.1381 17.25 10 17.25C9.86193 17.25 9.75 17.1381 9.75 17C9.75 16.8619 9.86193 16.75 10 16.75C10.1381 16.75 10.25 16.8619 10.25 17Z"/>
+  {{else if eq . "settings-01"}}
+  <path d="M3.95631 10.5829L3.03254 9.07084C2.74505 8.60024 2.7389 8.00978 3.01652 7.5333L3.63533 6.47124C3.90953 6.00064 4.41721 5.71571 4.96162 5.7269L6.69131 5.76245C6.92616 5.76728 7.15379 5.68727 7.34333 5.54846C7.79531 5.21745 8.28334 4.93276 8.80042 4.70139C9.01191 4.60675 9.19222 4.45165 9.30469 4.24903L10.1203 2.77965C10.3847 2.30328 10.8865 2.00781 11.4312 2.00781H12.6937C13.2384 2.00781 13.7403 2.30329 14.0047 2.77966L14.8202 4.24902C14.9327 4.45165 15.113 4.60675 15.3245 4.70139C15.8416 4.93274 16.3296 5.2174 16.7815 5.54838C16.9711 5.68718 17.1987 5.76718 17.4336 5.76235L19.1634 5.72676C19.7078 5.71557 20.2155 6.00049 20.4897 6.47111L21.1085 7.53314C21.3862 8.00963 21.38 8.60009 21.0925 9.07068L20.1687 10.5828C20.0481 10.7803 20.002 11.0134 20.0235 11.2439C20.0707 11.7486 20.0707 12.267 20.0235 12.7717C20.002 13.0022 20.0481 13.2353 20.1687 13.4329L21.0924 14.9448C21.3799 15.4154 21.3861 16.0058 21.1084 16.4823L20.4896 17.5444C20.2154 18.015 19.7077 18.2999 19.1633 18.2887L17.4338 18.2531C17.1989 18.2483 16.9713 18.3283 16.7817 18.4671C16.3297 18.7982 15.8416 19.0829 15.3245 19.3142C15.113 19.4089 14.9327 19.564 14.8202 19.7666L14.0047 21.236C13.7403 21.7123 13.2384 22.0078 12.6937 22.0078H11.4312C10.8866 22.0078 10.3847 21.7123 10.1203 21.236L9.30468 19.7665C9.19222 19.5639 9.01191 19.4088 8.80042 19.3142C8.28329 19.0828 7.79519 18.798 7.34316 18.467C7.15362 18.3282 6.92597 18.2482 6.69111 18.253L4.96175 18.2886C4.41733 18.2998 3.90963 18.0148 3.63543 17.5442L3.01663 16.4822C2.739 16.0057 2.74515 15.4152 3.03264 14.9446L3.95631 13.4327C4.07699 13.2351 4.12309 13.002 4.10154 12.7715C4.05437 12.267 4.05438 11.7486 4.10154 11.244C4.12308 11.0135 4.07699 10.7805 3.95631 10.5829Z"/>
+  <circle cx="12.0625" cy="12.0078" r="3.5"/>
+  {{else if eq . "moon-02"}}
+  <path d="M21.5 14.0784C20.3003 14.7189 18.9301 15.0821 17.4751 15.0821C12.7491 15.0821 8.91792 11.2509 8.91792 6.52485C8.91792 5.06986 9.28105 3.69968 9.92163 2.5C5.66765 3.49698 2.5 7.31513 2.5 11.8731C2.5 17.1899 6.8101 21.5 12.1269 21.5C16.6849 21.5 20.503 18.3324 21.5 14.0784Z"/>
+  {{else if eq . "sun-03"}}
+  <path d="M17 12C17 14.7614 14.7614 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7C14.7614 7 17 9.23858 17 12Z"/>
+  <path d="M12 2V3.5M12 20.5V22M19.0708 19.0713L18.0101 18.0106M5.98926 5.98926L4.9286 4.9286M22 12H20.5M3.5 12H2M19.0713 4.92871L18.0106 5.98937M5.98975 18.0107L4.92909 19.0714"/>
+  {{else if eq . "database"}}
+  <ellipse cx="12" cy="5" rx="8" ry="3"/>
+  <path d="M7 10.842C7.60158 11.0229 8.27434 11.1718 9 11.282"/>
+  <path d="M20 12C20 13.6569 16.4183 15 12 15C7.58172 15 4 13.6569 4 12"/>
+  <path d="M7 17.842C7.60158 18.0229 8.27434 18.1718 9 18.282"/>
+  <path d="M20 5V19C20 20.6569 16.4183 22 12 22C7.58172 22 4 20.6569 4 19V5"/>
+  {{else if eq . "arrow-up-01"}}
+  <path d="M17.9998 15C17.9998 15 13.5809 9.00001 11.9998 9C10.4187 8.99999 5.99985 15 5.99985 15"/>
+  {{else if eq . "arrow-down-01"}}
+  <path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"/>
+  {{else if eq . "view"}}
+  <path d="M21.544 11.045C21.848 11.4713 22 11.6845 22 12C22 12.3155 21.848 12.5287 21.544 12.955C20.1779 14.8706 16.6892 19 12 19C7.31078 19 3.8221 14.8706 2.45604 12.955C2.15201 12.5287 2 12.3155 2 12C2 11.6845 2.15201 11.4713 2.45604 11.045C3.8221 9.12944 7.31078 5 12 5C16.6892 5 20.1779 9.12944 21.544 11.045Z"/>
+  <path d="M15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12Z"/>
+  {{else if eq . "view-off-slash"}}
+  <path d="M19.439 15.439C20.3636 14.5212 21.0775 13.6091 21.544 12.955C21.848 12.5287 22 12.3155 22 12C22 11.6845 21.848 11.4713 21.544 11.045C20.1779 9.12944 16.6892 5 12 5C11.0922 5 10.2294 5.15476 9.41827 5.41827M6.74742 6.74742C4.73118 8.1072 3.24215 9.94266 2.45604 11.045C2.15201 11.4713 2 11.6845 2 12C2 12.3155 2.15201 12.5287 2.45604 12.955C3.8221 14.8706 7.31078 19 12 19C13.9908 19 15.7651 18.2557 17.2526 17.2526"/>
+  <path d="M9.85786 10C9.32783 10.53 9 11.2623 9 12.0711C9 13.6887 10.3113 15 11.9289 15C12.7377 15 13.47 14.6722 14 14.1421"/>
+  <path d="M3 3L21 21"/>
+  {{else if eq . "logout-01"}}
+  <path d="M15.5 8.04045C15.4588 6.87972 15.3216 6.15451 14.8645 5.58671C14.2114 4.77536 13.0944 4.52064 10.8605 4.01121L9.85915 3.78286C6.4649 3.00882 4.76777 2.6218 3.63388 3.51317C2.5 4.40454 2.5 6.1257 2.5 9.56803V14.432C2.5 17.8743 2.5 19.5955 3.63388 20.4868C4.76777 21.3782 6.4649 20.9912 9.85915 20.2171L10.8605 19.9888C13.0944 19.4794 14.2114 19.2246 14.8645 18.4133C15.3216 17.8455 15.4588 17.1203 15.5 15.9595"/>
+  <path d="M18.5 9.01172C18.5 9.01172 21.5 11.2212 21.5 12.0117C21.5 12.8023 18.5 15.0117 18.5 15.0117M21 12.0117H8.49998"/>
+  {{end}}
+</svg>
+{{end}}
+
+{{/* reveal is a show/hide button for the password input before it in an .input-group. The argument names what's hidden. */}}
+{{define "reveal"}}
+<span data-align="inline-end">
+  <button type="button" class="btn group" data-variant="ghost" data-size="icon-xs" aria-label="Show {{.}}" aria-pressed="false"
+    onclick="const i = this.closest('.input-group').querySelector('input'), show = i.type === 'password';
+      i.type = show ? 'text' : 'password'; this.setAttribute('aria-pressed', show)">
+    <span class="group-aria-pressed:hidden">{{template "icon" "view"}}</span>
+    <span class="hidden group-aria-pressed:inline">{{template "icon" "view-off-slash"}}</span>
+  </button>
+</span>
+{{end}}
+
+{{define "top"}}{{template "head" .}}
+<div class="flex min-h-screen flex-col md:flex-row">
+  <aside class="flex shrink-0 flex-col gap-5 border-b bg-sidebar px-3 py-4 md:sticky md:top-0 md:h-screen md:w-60 md:border-e md:border-b-0">
+    <a href="/" class="flex items-center gap-2 px-2 font-semibold tracking-tight">{{template "mark"}}{{.AppName}}</a>
+    <nav class="flex flex-row flex-wrap gap-0.5 text-sm md:flex-col">
+      {{$p := .Path}}
+      {{range $link := links}}{{$on := eq $p (index $link 0)}}
+      <a href="{{index $link 0}}" {{if $on}}aria-current="page"{{end}}
+        class="flex items-center gap-2 rounded-md px-2 py-1.5 {{if $on}}bg-sidebar-accent font-medium{{else}}text-muted-foreground hover:bg-sidebar-accent hover:text-foreground{{end}}">
+        {{template "icon" index $link 2}}{{index $link 1}}</a>
+      {{end}}
+    </nav>
+    <div class="flex flex-row flex-wrap gap-0.5 text-sm whitespace-nowrap text-muted-foreground md:mt-auto md:flex-col">
+      <button type="button" class="rounded-md px-2 py-1.5 text-start hover:text-foreground"
+        onclick="localStorage.theme = document.documentElement.classList.toggle('dark') ? 'dark' : 'light'">
+        <span class="flex items-center gap-2 dark:hidden">{{template "icon" "moon-02"}}Dark mode</span>
+        <span class="hidden items-center gap-2 dark:flex">{{template "icon" "sun-03"}}Light mode</span>
+      </button>
+      <a href="/_/" target="_blank" rel="noopener" class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:text-foreground">
+        {{template "icon" "database"}}PocketBase admin ↗</a>
+      <form method="post" action="/logout">
+        <button class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start hover:text-foreground">{{template "icon" "logout-01"}}Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <main class="min-w-0 flex-1 px-5 py-10 md:px-12">
+{{end}}
+
+{{define "bottom"}}
+  </main>
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "settings_fields"}}
+<div class="field">
+  <label for="app_name">App name</label>
+  <input id="app_name" name="app_name" value="{{.Name}}" placeholder="AMI Router">
+</div>
+<div class="field" data-orientation="horizontal">
+  <input type="checkbox" role="switch" id="fallback" name="fallback" aria-describedby="fallback-hint" {{if .Settings.Fallback}}checked{{end}}>
+  <section>
+    <label for="fallback">Fall back when a provider fails</label>
+    <p id="fallback-hint">Try the next provider in the routing order. Off means only the first one is tried.</p>
+  </section>
+</div>
+{{/* The hints sit under the inputs, so the two inputs line up even when one hint wraps. */}}
+<div class="grid items-start gap-4 sm:grid-cols-2">
+  <div class="field">
+    <label for="timeout">Timeout, seconds</label>
+    <input type="number" min="1" id="timeout" name="timeout" value="{{.Settings.Timeout}}" placeholder="120"
+      aria-describedby="timeout-hint">
+    <p id="timeout-hint">Search, scrape and answer.</p>
+  </div>
+  <div class="field">
+    <label for="long_timeout">Long timeout, seconds</label>
+    <input type="number" min="1" id="long_timeout" name="long_timeout" value="{{.Settings.LongTimeout}}" placeholder="600"
+      aria-describedby="long_timeout-hint">
+    <p id="long_timeout-hint">Crawl and research. Slower jobs return a resume ID.</p>
+  </div>
+</div>
+<div class="field">
+  <label for="retention_days">Keep request logs for, days</label>
+  <input type="number" min="1" id="retention_days" name="retention_days" value="{{.Settings.RetentionDays}}" placeholder="30">
+</div>
+{{end}}

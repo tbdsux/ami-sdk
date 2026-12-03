@@ -1,0 +1,57 @@
+{{define "keys"}}{{template "top" .}}
+<h1 class="page-title">API keys</h1>
+<p class="lead">Your apps send one of these keys as <code>Authorization: Bearer &lt;key&gt;</code> when they call <code>{{.BaseURL}}/v1</code>.</p>
+<form hx-post="/keys" hx-target="#key-list" hx-swap="outerHTML" hx-on::after-request="this.reset()"
+  class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-end">
+  <div class="field sm:max-w-xs">
+    <label for="key-name">Name</label>
+    <input id="key-name" name="name" required placeholder="e.g. production">
+  </div>
+  <button class="btn">Create key</button>
+</form>
+{{template "key_list" .}}
+{{template "bottom" .}}{{end}}
+
+{{define "key_list"}}
+<div id="key-list" class="mt-6 grid gap-4">
+  {{with .Created}}
+  <div class="alert" role="status">
+    <h2>Copy this key now. It won't be shown again.</h2>
+    <section class="w-full">
+      <div class="mt-1 flex w-full items-center gap-2">
+        <code class="flex-1 rounded-md border bg-muted/50 px-2.5 py-1.5 font-mono break-all text-foreground">{{.}}</code>
+        <button type="button" class="btn" data-variant="outline"
+          onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent); this.textContent = 'Copied'">Copy</button>
+      </div>
+    </section>
+  </div>
+  {{end}}
+  {{if .Keys}}
+  <div class="table-container rounded-xl border bg-card">
+    <table class="table">
+      <thead><tr><th>Name</th><th>Key</th><th>Created</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {{range .Keys}}
+        <tr>
+          <td class="font-medium">{{.GetString "name"}}</td>
+          <td><code class="font-mono text-muted-foreground">{{.GetString "prefix"}}…</code></td>
+          <td class="text-muted-foreground tabular-nums">{{when (.GetDateTime "created")}}</td>
+          <td class="text-end">
+            <button class="btn" data-variant="destructive" data-size="sm" hx-delete="/keys/{{.Id}}" hx-target="#key-list" hx-swap="outerHTML"
+              hx-confirm="Revoke {{.GetString "name"}}? Apps using it will stop working.">Revoke</button>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty border">
+    <header>
+      <h3>No keys yet</h3>
+      <p>Create one for each app that calls the router, so you can revoke them one at a time.</p>
+    </header>
+  </div>
+  {{end}}
+</div>
+{{end}}

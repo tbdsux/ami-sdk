@@ -1,0 +1,77 @@
+{{define "playground"}}{{template "top" .}}
+<h1 class="page-title">Playground</h1>
+<p class="lead">Send a request through the router, the same way <code>/v1</code> does. These are real calls and use provider credits.</p>
+<form hx-post="/playground" hx-target="#result" hx-disabled-elt="find footer button" hx-indicator="#running" class="card mt-8 overflow-visible">
+  <section class="grid gap-4">
+    <div class="grid items-start gap-4 sm:grid-cols-3">
+      {{/* Basecoat's select: the button opens the listbox, and select.js copies the chosen option into the hidden
+           input. The card is overflow-visible so an open list isn't clipped at its edge. */}}
+      <div class="field">
+        <label for="capability">Endpoint</label>
+        <div class="select">
+          <button type="button" id="capability" class="w-full justify-between" aria-haspopup="listbox" aria-expanded="false"
+            aria-controls="capability-listbox">
+            <span class="truncate items-center"><span class="dot line-{{index .Capabilities 0}}"></span>{{index .Capabilities 0}}</span>
+            {{template "icon" "arrow-down-01"}}
+          </button>
+          <div data-popover aria-hidden="true">
+            <div role="listbox" id="capability-listbox" aria-labelledby="capability">
+              {{range $i, $c := .Capabilities}}
+              <div role="option" data-value="{{$c}}" {{if eq $i 0}}aria-selected="true"{{end}}>
+                <span class="dot line-{{$c}}"></span>{{$c}}
+              </div>
+              {{end}}
+            </div>
+          </div>
+          <input type="hidden" name="capability" value="{{index .Capabilities 0}}">
+        </div>
+      </div>
+      <div class="field">
+        <label for="provider">Provider</label>
+        <div class="select">
+          <button type="button" id="provider" class="w-full justify-between" aria-haspopup="listbox" aria-expanded="false"
+            aria-controls="provider-listbox">
+            <span class="truncate">By routing order</span>
+            {{template "icon" "arrow-down-01"}}
+          </button>
+          <div data-popover aria-hidden="true">
+            <div role="listbox" id="provider-listbox" aria-labelledby="provider" class="max-h-72 overflow-y-auto">
+              <div role="option" data-value="" aria-selected="true">By routing order</div>
+              {{range .Providers}}<div role="option" data-value="{{.Name}}">{{.Label}}</div>{{end}}
+            </div>
+          </div>
+          <input type="hidden" name="provider" value="">
+        </div>
+      </div>
+      <div class="field">
+        <label for="limit">Limit</label>
+        <input type="number" id="limit" name="limit" min="1" placeholder="Provider default">
+      </div>
+    </div>
+    <div class="field">
+      <label for="input">Query, or URL for scrape and crawl</label>
+      <input id="input" name="input" required placeholder="go generics">
+    </div>
+  </section>
+  <footer class="gap-3 border-t">
+    <button class="btn">Send request</button>
+    <span id="running" class="htmx-indicator text-sm text-muted-foreground">Waiting for the provider…</span>
+  </footer>
+</form>
+<div id="result" class="mt-6" aria-live="polite"></div>
+{{template "bottom" .}}{{end}}
+
+{{define "playground_result"}}
+<div class="card">
+  <header>
+    <h2 class="flex flex-wrap items-center gap-3">
+      <span class="badge" {{if ge .Status 400}}data-variant="destructive"{{else}}data-variant="outline"{{end}}>HTTP {{.Status}}</span>
+      {{with .Res.Provider}}<span class="text-sm font-normal text-muted-foreground">Served by {{.}}</span>{{end}}
+      {{with .Took}}<span class="text-sm font-normal text-muted-foreground">in {{.}}</span>{{end}}
+    </h2>
+  </header>
+  <section>
+    <pre class="code max-h-[36rem] whitespace-pre-wrap">{{pretty .Res}}</pre>
+  </section>
+</div>
+{{end}}

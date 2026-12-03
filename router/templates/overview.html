@@ -1,0 +1,98 @@
+{{define "overview"}}{{template "top" .}}
+<h1 class="page-title">Overview</h1>
+<p class="lead">Requests through the router in the last 24 hours.</p>
+
+{{if or (eq .Providers 0) (eq .Keys 0)}}
+<div class="card mt-8">
+  <header>
+    <h2>Get started</h2>
+    <p>Three steps to your first routed request.</p>
+  </header>
+  <section>
+    <ol class="grid gap-3 sm:grid-cols-3">
+      <li class="rounded-lg border p-4 {{if .Providers}}text-muted-foreground{{end}}">
+        <span class="text-xs font-semibold">Step 1{{if .Providers}}, done{{end}}</span>
+        <p class="mt-1"><a href="/providers" class="font-medium underline underline-offset-4">Add a provider key</a>, such as Exa or Tavily.</p>
+      </li>
+      <li class="rounded-lg border p-4 {{if .Keys}}text-muted-foreground{{end}}">
+        <span class="text-xs font-semibold">Step 2{{if .Keys}}, done{{end}}</span>
+        <p class="mt-1"><a href="/keys" class="font-medium underline underline-offset-4">Create an API key</a> for your app.</p>
+      </li>
+      <li class="rounded-lg border p-4">
+        <span class="text-xs font-semibold">Step 3</span>
+        <p class="mt-1">Call the router, or try it first in the <a href="/playground" class="font-medium underline underline-offset-4">playground</a>.</p>
+      </li>
+    </ol>
+  </section>
+</div>
+{{end}}
+
+<dl class="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
+  <div class="bg-card p-5"><dt class="text-sm text-muted-foreground">Requests</dt><dd class="mt-1 text-3xl font-semibold tabular-nums">{{.Total}}</dd></div>
+  <div class="bg-card p-5"><dt class="text-sm text-muted-foreground">Failed</dt><dd class="mt-1 text-3xl font-semibold tabular-nums {{if .Failed}}text-destructive{{end}}">{{.Failed}}</dd></div>
+  <div class="bg-card p-5"><dt class="text-sm text-muted-foreground">Providers</dt><dd class="mt-1 text-3xl font-semibold tabular-nums">{{.Providers}}</dd></div>
+  <div class="bg-card p-5"><dt class="text-sm text-muted-foreground">API keys</dt><dd class="mt-1 text-3xl font-semibold tabular-nums">{{.Keys}}</dd></div>
+</dl>
+
+{{if .Stats}}
+<h2 class="mt-10 font-semibold">By provider</h2>
+<div class="table-container mt-3 rounded-xl border bg-card">
+  <table class="table">
+    <thead><tr><th>Provider</th><th>Requests</th><th>Succeeded</th><th>Avg time</th></tr></thead>
+    <tbody>
+      {{range .Stats}}
+      <tr>
+        <td class="font-medium">{{or .Provider "none"}}</td>
+        <td class="tabular-nums">{{.Total}}</td>
+        <td>
+          <div class="flex items-center gap-3">
+            <div class="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <div class="h-full rounded-full {{if lt .Rate 90}}bg-destructive{{else}}bg-primary{{end}}" style="width: {{.Rate}}%"></div>
+            </div>
+            <span class="tabular-nums">{{.Rate}}%</span>
+          </div>
+        </td>
+        <td class="tabular-nums">{{printf "%.0f" .AvgMS}} ms</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+
+<h2 class="mt-10 font-semibold">Recent requests</h2>
+{{if .Recent}}
+<div class="table-container mt-3 rounded-xl border bg-card">
+  <table class="table">
+    <thead><tr><th>Time</th><th>Endpoint</th><th>Provider</th><th>Status</th><th>Took</th><th>Fallbacks</th><th>Key</th></tr></thead>
+    <tbody>
+      {{range .Recent}}
+      <tr title="{{.GetString "error"}}">
+        <td class="text-muted-foreground tabular-nums">{{when (.GetDateTime "created")}}</td>
+        <td><span class="line-{{.GetString "capability"}} inline-flex items-center gap-2"><span class="dot"></span>{{.GetString "capability"}}</span></td>
+        <td>{{or (.GetString "provider") "none"}}</td>
+        <td><span class="badge" {{if .GetBool "ok"}}data-variant="outline"{{else}}data-variant="destructive"{{end}}>{{.GetInt "status"}}</span></td>
+        <td class="tabular-nums">{{.GetInt "duration_ms"}} ms</td>
+        <td class="tabular-nums">{{.GetInt "failovers"}}</td>
+        <td class="text-muted-foreground">{{.GetString "key"}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="empty mt-3 border">
+  <header>
+    <h3>No requests yet</h3>
+    <p>Send one from the <a href="/playground">playground</a>, or with the command below.</p>
+  </header>
+</div>
+{{end}}
+
+<h2 class="mt-10 font-semibold">Call the API</h2>
+<pre class="code mt-3">curl {{.BaseURL}}/v1/search \
+  -H "Authorization: Bearer $AMI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "go generics", "limit": 5}'</pre>
+<p class="mt-3 text-sm text-muted-foreground">The other endpoints are <code>/v1/scrape</code>, <code>/v1/crawl</code>, <code>/v1/answer</code> and <code>/v1/research</code>. <code>GET /v1/providers</code> lists the routing order.</p>
+{{template "bottom" .}}{{end}}

@@ -1,0 +1,54 @@
+{{define "routing"}}{{template "top" .}}
+<h1 class="page-title">Routing</h1>
+<p class="lead">Each request rides its endpoint's line and stops at the first provider that's on.
+  {{if .Fallback}}If that provider fails, the request moves on to the next stop.{{else}}Fallback is off in <a href="/settings" class="underline underline-offset-4">Settings</a>, so only the first stop is tried.{{end}}
+  A request can pick one provider with <code>"provider": "exa"</code>.</p>
+<div class="mt-8 grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+  {{range .Cards}}{{template "route_card" .}}{{end}}
+</div>
+{{template "bottom" .}}{{end}}
+
+{{define "route_card"}}
+<section id="route-{{.Capability}}" class="card line-{{.Capability}}" data-size="sm">
+  <header>
+    <h2><span class="line-chip">{{.Capability}}</span></h2>
+  </header>
+  <section>
+    {{if not .Routes}}
+    <p class="text-muted-foreground">No provider serves {{.Capability}} yet. <a href="/providers" class="underline underline-offset-4">Add one</a>.</p>
+    {{else}}
+    <ol class="stops">
+      {{$n := len .Routes}}{{$cap := .Capability}}{{$lead := false}}
+      {{range $i, $r := .Routes}}
+      {{$on := and .Enabled .ProviderEnabled}}{{$first := and $on (not $lead)}}{{if $first}}{{$lead = true}}{{end}}
+      <li class="{{if not $on}}off{{end}}{{if $first}}first{{end}}">
+        {{/* The name and badges wrap in a narrow card; the controls keep their own column so every row lines up. */}}
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="font-medium {{if not $on}}text-muted-foreground line-through{{end}}">{{.Label}}</span>
+          {{if $first}}<span class="text-xs text-muted-foreground">tried first</span>{{end}}
+          {{if or (not .ProviderEnabled) .Streams}}
+          <span class="ms-auto flex gap-1">
+            {{if not .ProviderEnabled}}<span class="badge" data-variant="secondary">provider off</span>{{end}}
+            {{if .Streams}}<span class="badge" data-variant="outline" title="Supports &quot;stream&quot;: true">stream</span>{{end}}
+          </span>
+          {{end}}
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+          <input type="checkbox" role="switch" class="input me-1" aria-label="Use {{.Label}} for {{$cap}}" {{if .Enabled}}checked{{end}}
+            hx-post="/routing/{{.ID}}/toggle" hx-target="#route-{{$cap}}" hx-swap="outerHTML">
+          <button class="btn" data-variant="ghost" data-size="icon-sm" hx-post="/routing/{{.ID}}/move" hx-vals='{"dir": "up"}'
+            hx-target="#route-{{$cap}}" hx-swap="outerHTML" aria-label="Move {{.Label}} up" {{if eq $i 0}}disabled{{end}}>
+            {{template "icon" "arrow-up-01"}}
+          </button>
+          <button class="btn" data-variant="ghost" data-size="icon-sm" hx-post="/routing/{{.ID}}/move" hx-vals='{"dir": "down"}'
+            hx-target="#route-{{$cap}}" hx-swap="outerHTML" aria-label="Move {{.Label}} down" {{if eq (inc $i) $n}}disabled{{end}}>
+            {{template "icon" "arrow-down-01"}}
+          </button>
+        </div>
+      </li>
+      {{end}}
+    </ol>
+    {{end}}
+  </section>
+</section>
+{{end}}
