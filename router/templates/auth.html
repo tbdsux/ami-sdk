@@ -1,0 +1,137 @@
+{{define "setup"}}{{template "head" .}}
+<main class="mx-auto max-w-lg px-4 py-14">
+  <div class="mb-6 flex items-center gap-2 font-semibold tracking-tight">{{template "mark"}}{{.Name}}</div>
+  <form method="post" action="/setup" class="card">
+    <header>
+      <h1 class="card-title text-xl font-semibold">Set up your router</h1>
+      <p>Create the admin account and pick the starting settings. You can change the settings later.</p>
+    </header>
+    <section class="grid gap-5">
+      {{with .Error}}<div class="alert" data-variant="destructive" role="alert"><h2>{{.}}</h2></div>{{end}}
+      {{if .Token}}
+      <input type="hidden" name="token" value="{{.Token}}">
+      {{else}}
+      <div class="field">
+        <label for="token">Setup token</label>
+        <input id="token" name="token" required placeholder="eyJhbGciOi…" aria-describedby="token-hint">
+        <p id="token-hint">Open the setup link printed in the server log, or paste the token from it.</p>
+      </div>
+      {{end}}
+      <h2 class="font-semibold">Admin account</h2>
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{.Email}}" required autocomplete="username" placeholder="you@example.com">
+      </div>
+      <div class="grid items-start gap-4 sm:grid-cols-2">
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="input-group">
+            <input type="password" id="password" name="password" minlength="8" required autocomplete="new-password"
+              aria-describedby="password-hint">
+            {{template "reveal" "password"}}
+          </div>
+          <p id="password-hint">At least 8 characters.</p>
+        </div>
+        <div class="field">
+          <label for="confirm">Confirm password</label>
+          <div class="input-group">
+            <input type="password" id="confirm" name="confirm" minlength="8" required autocomplete="new-password">
+            {{template "reveal" "confirm password"}}
+          </div>
+        </div>
+      </div>
+      <h2 class="border-t pt-5 font-semibold">Settings</h2>
+      {{template "settings_fields" .}}
+    </section>
+    <footer>
+      <button class="btn w-full">Create admin and open the dashboard</button>
+    </footer>
+  </form>
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "login"}}{{template "head" .}}
+<main class="mx-auto max-w-sm px-4 py-24">
+  <div class="mb-6 flex items-center gap-2 font-semibold tracking-tight">{{template "mark"}}{{.AppName}}</div>
+  <form method="post" action="/login" class="card">
+    <header>
+      <h1 class="card-title text-xl font-semibold">Sign in</h1>
+      <p>Use the account created at setup or from your setup link.</p>
+    </header>
+    <section class="grid gap-5">
+      {{with .Error}}<div class="alert" data-variant="destructive" role="alert"><h2>{{.}}</h2></div>{{end}}
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{.Email}}" required autocomplete="username" placeholder="you@example.com">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="input-group">
+          <input type="password" id="password" name="password" required autocomplete="current-password">
+          {{template "reveal" "password"}}
+        </div>
+      </div>
+    </section>
+    <footer>
+      <button class="btn w-full">Sign in</button>
+    </footer>
+  </form>
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "invite"}}{{template "head" .}}
+<main class="mx-auto max-w-sm px-4 py-24">
+  <div class="mb-6 flex items-center gap-2 font-semibold tracking-tight">{{template "mark"}}{{.AppName}}</div>
+  {{if .Email}}
+  <form method="post" class="card">
+    <header>
+      <h1 class="card-title text-xl font-semibold">{{if .Reset}}Set a new password{{else}}Set up your account{{end}}</h1>
+      <p>{{if .Reset}}Your old password stops working, and you're signed out everywhere else.
+        {{- else}}You've been added as {{if eq .Role "admin"}}an admin{{else}}a member{{end}}. Choose a password to sign in with.{{end}}</p>
+    </header>
+    <section class="grid gap-5">
+      {{with .Error}}<div class="alert" data-variant="destructive" role="alert"><h2>{{.}}</h2></div>{{end}}
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" value="{{.Email}}" readonly autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="input-group">
+          <input type="password" id="password" name="password" minlength="8" required autocomplete="new-password"
+            aria-describedby="password-hint">
+          {{template "reveal" "password"}}
+        </div>
+        <p id="password-hint">At least 8 characters.</p>
+      </div>
+      <div class="field">
+        <label for="confirm">Confirm password</label>
+        <div class="input-group">
+          <input type="password" id="confirm" name="confirm" minlength="8" required autocomplete="new-password">
+          {{template "reveal" "confirm password"}}
+        </div>
+      </div>
+    </section>
+    <footer>
+      <button class="btn w-full">Save password and sign in</button>
+    </footer>
+  </form>
+  {{else}}
+  <div class="card">
+    <header>
+      <h1 class="card-title text-xl font-semibold">This link doesn't work</h1>
+      <p>It has expired, was already used, or was replaced by a newer link. Ask an admin for a new one.</p>
+    </header>
+    <footer>
+      <a href="/login" class="btn w-full" data-variant="outline">Go to sign in</a>
+    </footer>
+  </div>
+  {{end}}
+</main>
+</body>
+</html>
+{{end}}

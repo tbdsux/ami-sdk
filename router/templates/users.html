@@ -1,0 +1,102 @@
+{{define "users"}}{{template "top" .}}
+<h1 class="page-title">Users</h1>
+<p class="lead">Members set up providers, routing and API keys, and use the playground. Admins can also manage users and
+  settings, and open the PocketBase admin.</p>
+{{template "users_body" .}}
+{{template "bottom" .}}{{end}}
+
+{{define "users_body"}}
+{{$admin := eq .Role "admin"}}
+<div id="users-body" class="mt-8 grid gap-6">
+  <form hx-post="/users" hx-target="#users-body" hx-swap="outerHTML" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+    <div class="field sm:max-w-xs sm:flex-1">
+      <label for="invite-email">Email</label>
+      <input type="email" id="invite-email" name="email" value="{{.Email}}" required placeholder="teammate@example.com">
+    </div>
+    <div class="field sm:w-36">
+      <label for="invite-role">Role</label>
+      <div class="select">
+        <button type="button" id="invite-role" class="w-full justify-between" aria-haspopup="listbox" aria-expanded="false"
+          aria-controls="invite-role-listbox">
+          <span class="truncate">{{if $admin}}Admin{{else}}Member{{end}}</span>
+          {{template "icon" "arrow-down-01"}}
+        </button>
+        <div data-popover aria-hidden="true">
+          <div role="listbox" id="invite-role-listbox" aria-labelledby="invite-role">
+            <div role="option" data-value="member" {{if not $admin}}aria-selected="true"{{end}}>Member</div>
+            <div role="option" data-value="admin" {{if $admin}}aria-selected="true"{{end}}>Admin</div>
+          </div>
+        </div>
+        <input type="hidden" name="role" value="{{if $admin}}admin{{else}}member{{end}}">
+      </div>
+    </div>
+    <button class="btn">Create setup link</button>
+  </form>
+
+  {{with .Error}}<div class="alert" data-variant="destructive" role="alert"><h2>{{.}}</h2></div>{{end}}
+  {{with .Link}}
+  <div class="alert" role="status">
+    <h2>Send this link to {{$.LinkFor}} so they can {{if $.Reset}}set a new password{{else}}set up their account{{end}}.
+      It works once, for 7 days, and won't be shown again.</h2>
+    <section class="w-full">{{template "copy" .}}</section>
+  </div>
+  {{end}}
+
+  <div class="table-container rounded-xl border bg-card">
+    <table class="table">
+      <thead><tr><th>Email</th><th>Role</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {{range .Users}}
+        {{$role := "member"}}{{if .IsSuperuser}}{{$role = "admin"}}{{end}}{{$me := and .IsSuperuser (eq .Id $.Me)}}
+        <tr>
+          <td class="font-medium">{{.Email}}{{if $me}} <span class="font-normal text-muted-foreground">(you)</span>{{end}}</td>
+          <td><span class="badge capitalize" data-variant="{{if .IsSuperuser}}secondary{{else}}outline{{end}}">{{$role}}</span></td>
+          <td class="text-muted-foreground tabular-nums">{{when (.GetDateTime "created")}}</td>
+          <td>
+            <div class="flex justify-end gap-2">
+              {{/* A reset is a setup link for an existing account, so it goes through the invite form's handler. */}}
+              <form hx-post="/users" hx-target="#users-body" hx-swap="outerHTML">
+                <input type="hidden" name="email" value="{{.Email}}">
+                <input type="hidden" name="role" value="{{$role}}">
+                <button class="btn" data-variant="outline" data-size="sm">Reset password</button>
+              </form>
+              {{if not $me}}
+              <button class="btn" data-variant="destructive" data-size="sm" hx-delete="/users/{{$role}}/{{.Id}}"
+                hx-target="#users-body" hx-swap="outerHTML"
+                hx-confirm="Remove {{.Email}}? They're signed out and can't sign in again.">Remove</button>
+              {{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  {{if .Invites}}
+  <section class="grid gap-3">
+    <h2 class="font-semibold">Unused setup links</h2>
+    <div class="table-container rounded-xl border bg-card">
+      <table class="table">
+        <thead><tr><th>Email</th><th>Role</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          {{range .Invites}}{{$expires := .GetDateTime "expires"}}
+          <tr>
+            <td class="font-medium">{{.GetString "email"}}</td>
+            <td><span class="badge capitalize" data-variant="outline">{{.GetString "role"}}</span></td>
+            <td class="text-muted-foreground tabular-nums">
+              {{if $expires.Time.Before $.Now}}<span class="badge" data-variant="destructive">Expired</span>{{else}}{{when $expires}}{{end}}
+            </td>
+            <td class="text-end">
+              <button class="btn" data-variant="destructive" data-size="sm" hx-delete="/invites/{{.Id}}" hx-target="#users-body"
+                hx-swap="outerHTML">Revoke</button>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{end}}
+</div>
+{{end}}

@@ -1,0 +1,47 @@
+{{define "account"}}{{template "top" .}}
+<h1 class="page-title">Account</h1>
+<p class="lead">You're signed in as {{if eq .Role "admin"}}an admin{{else}}a member{{end}}.
+  {{- if ne .Role "admin"}} Ask an admin if you need a different role.{{end}}</p>
+<form method="post" action="/account" class="card mt-8 max-w-2xl">
+  <section class="grid gap-5">
+    {{with .Error}}<div class="alert" data-variant="destructive" role="alert"><h2>{{.}}</h2></div>{{end}}
+    <div class="field">
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email" value="{{.Email}}" required autocomplete="username"
+        aria-describedby="email-hint">
+      <p id="email-hint">You sign in with this.</p>
+    </div>
+    <div class="grid items-start gap-4 sm:grid-cols-2">
+      <div class="field">
+        <label for="password">New password</label>
+        <div class="input-group">
+          <input type="password" id="password" name="password" minlength="8" autocomplete="new-password"
+            aria-describedby="password-hint">
+          {{template "reveal" "new password"}}
+        </div>
+        <p id="password-hint">At least 8 characters. Leave blank to keep your password.</p>
+      </div>
+      <div class="field">
+        <label for="confirm">Confirm new password</label>
+        <div class="input-group">
+          <input type="password" id="confirm" name="confirm" minlength="8" autocomplete="new-password">
+          {{template "reveal" "confirm new password"}}
+        </div>
+      </div>
+    </div>
+    <div class="field border-t pt-5">
+      <label for="current">Current password</label>
+      <div class="input-group">
+        <input type="password" id="current" name="current" required autocomplete="current-password"
+          aria-describedby="current-hint">
+        {{template "reveal" "current password"}}
+      </div>
+      <p id="current-hint">Needed to save any change. Saving signs you out on your other devices.</p>
+    </div>
+  </section>
+  <footer class="gap-3 border-t">
+    <button class="btn">Save changes</button>
+    {{if .Saved}}<span class="text-sm text-muted-foreground" role="status">Saved</span>{{end}}
+  </footer>
+</form>
+{{template "bottom" .}}{{end}}

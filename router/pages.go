@@ -1,0 +1,384 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// providerStat is one row of the overview's per-provider table.
+type providerStat struct {
+	Provider string  `db:"provider"`
+	Total    int     `db:"total"`
+	OK       int     `db:"ok"`
+	AvgMS    float64 `db:"avg_ms"`
+}
+
+// Rate is the share of requests that succeeded, as a whole percentage.
+func (s providerStat) Rate() int {
+	if s.Total == 0 {
+		return 0
+	}
+
+	return s.OK * 100 / s.Total
+}
+
+func overviewPage(e *core.RequestEvent) error {
+	since := time.Now().UTC().Add(-24 * time.Hour).Format("2006-01-02 15:04:05.000Z")
+	var stats []providerStat
+	err := e.App.DB().NewQuery(`
+		SELECT provider, COUNT(*) AS total, SUM(ok) AS ok, AVG(duration_ms) AS avg_ms
+		FROM requests WHERE created >= {:since}
+		GROUP BY provider ORDER BY total DESC`).Bind(dbx.Params{"since": since}).All(&stats)
+	if err != nil {
+		return err
+	}
+
+	recent, err := e.App.FindRecordsByFilter("requests", "", "-created", 15, 0)
+	if err != nil {
+		return err
+	}
+
+	providers, _ := e.App.CountRecords("providers")
+	keys, _ := e.App.CountRecords("api_keys")
+	total, ok := 0, 0
+	for _, s := range stats {
+		total += s.Total
+		ok += s.OK
+	}
+
+	return render(e, "overview", view{
+		"Stats":     stats,
+		"Total":     total,
+		"Failed":    total - ok,
+		"Recent":    recent,
+		"Providers": providers,
+		"Keys":      keys,
+		"BaseURL":   serverURL(e),
+	})
+}
+
+// serverURL is how a client on the admin's side reaches this server.
+func serverURL(e *core.RequestEvent) string {
+	scheme := "http"
+	if isHTTPS(e) {
+		scheme = "https"
+	}
+
+	return scheme + "://" + e.Request.Host
+}
+
+// isHTTPS reports whether the browser reached the server over HTTPS, directly
+// or through a reverse proxy that terminates TLS.
+func isHTTPS(e *core.RequestEvent) bool {
+	return e.IsTLS() || e.Request.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+// providerView is one provider card on the providers page. Saved secrets are
+// never sent back to the browser; Saved only says whether one is set.
+type providerView struct {
+	*providerDef
+	Configured bool
+	Enabled    bool
+	Values     conf
+	Saved      map[string]bool
+	Msg        string
+	Err        string
+}
+
+func newProviderView(def *providerDef, rec *core.Record) providerView {
+	v := providerView{providerDef: def, Enabled: true, Values: conf{}, Saved: map[string]bool{}}
+	if rec == nil {
+		return v
+	}
+
+	v.Configured, v.Enabled = true, rec.GetBool("enabled")
+	c := providerConf(rec)
+	for _, f := range def.Fields {
+		if f.Secret {
+			v.Saved[f.Key] = c[f.Key] != ""
+			continue
+		}
+
+		v.Values[f.Key] = c[f.Key]
+	}
+
+	return v
+}
+
+// findProvider returns the saved record for a provider, or nil.
+func findProvider(app core.App, name string) *core.Record {
+	rec, err := app.FindFirstRecordByData("providers", "name", name)
+	if err != nil {
+		return nil
+	}
+
+	return rec
+}
+
+func providersPage(e *core.RequestEvent) error {
+	// Set-up providers first; each card template reads its provider from .P.
+	var configured, rest []view
+	for _, def := range registry {
+		v := newProviderView(def, findProvider(e.App, def.Name))
+		if v.Configured {
+			configured = append(configured, view{"P": v})
+			continue
+		}
+
+		rest = append(rest, view{"P": v})
+	}
+
+	return render(e, "providers", view{"Providers": append(configured, rest...)})
+}
+
+// saveProvider stores a provider's fields from its card. A blank secret keeps the saved one.
+func saveProvider(e *core.RequestEvent) error {
+	def := providerByName[e.Request.PathValue("name")]
+	if def == nil {
+		return e.NotFoundError("unknown provider", nil)
+	}
+
+	rec := findProvider(e.App, def.Name)
+	if rec == nil {
+		col, err := e.App.FindCollectionByNameOrId("providers")
+		if err != nil {
+			return err
+		}
+
+		rec = core.NewRecord(col)
+		rec.Set("name", def.Name)
+	}
+
+	c := providerConf(rec)
+	var missing []string
+	for _, f := range def.Fields {
+		if v := strings.TrimSpace(e.Request.FormValue(f.Key)); v != "" || !f.Secret {
+			c[f.Key] = v
+		}
+
+		if !f.Optional && c[f.Key] == "" {
+			missing = append(missing, f.Label)
+		}
+	}
+
+	if len(missing) > 0 {
+		v := newProviderView(def, findProvider(e.App, def.Name))
+		v.Err = "Missing: " + strings.Join(missing, ", ")
+
+		return render(e, "provider_card", view{"P": v})
+	}
+
+	rec.Set("config", c)
+	rec.Set("enabled", e.Request.FormValue("enabled") != "")
+
+	return saveAndRenderProvider(e, def, rec)
+}
+
+func saveAndRenderProvider(e *core.RequestEvent, def *providerDef, rec *core.Record) error {
+	if err := e.App.Save(rec); err != nil {
+		v := newProviderView(def, findProvider(e.App, def.Name))
+		v.Err = err.Error()
+
+		return render(e, "provider_card", view{"P": v})
+	}
+
+	v := newProviderView(def, rec)
+	v.Msg = "Saved"
+
+	return render(e, "provider_card", view{"P": v})
+}
+
+// deleteProvider removes a provider's keys; its routes go with it (cascade delete).
+func deleteProvider(e *core.RequestEvent) error {
+	def := providerByName[e.Request.PathValue("name")]
+	if def == nil {
+		return e.NotFoundError("unknown provider", nil)
+	}
+
+	if rec := findProvider(e.App, def.Name); rec != nil {
+		if err := e.App.Delete(rec); err != nil {
+			return err
+		}
+	}
+
+	v := newProviderView(def, nil)
+	v.Msg = "Removed"
+
+	return render(e, "provider_card", view{"P": v})
+}
+
+// routeView is one row of a capability's routing list.
+type routeView struct {
+	ID              string
+	Label           string
+	Enabled         bool
+	ProviderEnabled bool
+	Streams         bool
+}
+
+// routeCard returns the template data for one capability's routing list.
+func routeCard(app core.App, capability string) (view, error) {
+	routes, err := routesFor(app, capability)
+	if err != nil {
+		return nil, err
+	}
+
+	var list []routeView
+	for _, r := range routes {
+		p := r.ExpandedOne("provider")
+		def := providerByName[p.GetString("name")]
+		if def == nil {
+			continue
+		}
+
+		list = append(list, routeView{
+			ID:              r.Id,
+			Label:           def.Label,
+			Enabled:         r.GetBool("enabled"),
+			ProviderEnabled: p.GetBool("enabled"),
+			Streams:         streams(def.New(conf{}), capability),
+		})
+	}
+
+	return view{"Capability": capability, "Routes": list}, nil
+}
+
+func routingPage(e *core.RequestEvent) error {
+	var cards []view
+	for _, c := range capabilities {
+		card, err := routeCard(e.App, c)
+		if err != nil {
+			return err
+		}
+
+		cards = append(cards, card)
+	}
+
+	s, _ := loadSettings(e.App)
+
+	return render(e, "routing", view{"Cards": cards, "Fallback": s.Fallback})
+}
+
+func renderRouteCard(e *core.RequestEvent, capability string) error {
+	card, err := routeCard(e.App, capability)
+	if err != nil {
+		return err
+	}
+
+	return render(e, "route_card", card)
+}
+
+func moveRouteHandler(e *core.RequestEvent) error {
+	dir := 1
+	if e.Request.FormValue("dir") == "up" {
+		dir = -1
+	}
+
+	capability, err := moveRoute(e.App, e.Request.PathValue("id"), dir)
+	if err != nil {
+		return err
+	}
+
+	return renderRouteCard(e, capability)
+}
+
+func toggleRoute(e *core.RequestEvent) error {
+	r, err := e.App.FindRecordById("routes", e.Request.PathValue("id"))
+	if err != nil {
+		return err
+	}
+
+	r.Set("enabled", !r.GetBool("enabled"))
+
+	if err := e.App.Save(r); err != nil {
+		return err
+	}
+
+	return renderRouteCard(e, r.GetString("capability"))
+}
+
+func keysPage(e *core.RequestEvent) error {
+	return renderKeys(e, "keys", "")
+}
+
+// renderKeys renders the keys page or its list. created is a key just made,
+// shown this once because only its hash is stored.
+func renderKeys(e *core.RequestEvent, name, created string) error {
+	keys, err := e.App.FindRecordsByFilter("api_keys", "", "-created", 0, 0)
+	if err != nil {
+		return err
+	}
+
+	return render(e, name, view{"Keys": keys, "Created": created, "BaseURL": serverURL(e)})
+}
+
+func createKey(e *core.RequestEvent) error {
+	name := strings.TrimSpace(e.Request.FormValue("name"))
+	if name == "" {
+		name = "Untitled"
+	}
+
+	col, err := e.App.FindCollectionByNameOrId("api_keys")
+	if err != nil {
+		return err
+	}
+
+	key := newKey()
+	r := core.NewRecord(col)
+	r.Set("name", name)
+	r.Set("hash", hashKey(key))
+	r.Set("prefix", key[:10])
+
+	if err := e.App.Save(r); err != nil {
+		return err
+	}
+
+	return renderKeys(e, "key_list", key)
+}
+
+func deleteKey(e *core.RequestEvent) error {
+	r, err := e.App.FindRecordById("api_keys", e.Request.PathValue("id"))
+	if err != nil {
+		return err
+	}
+
+	if err := e.App.Delete(r); err != nil {
+		return err
+	}
+
+	return renderKeys(e, "key_list", "")
+}
+
+func playgroundPage(e *core.RequestEvent) error {
+	return render(e, "playground", view{"Capabilities": capabilities, "Providers": registry})
+}
+
+// playgroundSubmit runs a request through the router from the dashboard, without an API key.
+func playgroundSubmit(e *core.RequestEvent) error {
+	f := e.Request.FormValue
+	capability := f("capability")
+	if calls[capability] == nil {
+		return e.BadRequestError("unknown capability", nil)
+	}
+
+	input := strings.TrimSpace(f("input"))
+	req := apiRequest{Query: input, URL: input, Limit: atoiOr(f("limit"), 0), Provider: f("provider")}
+	if msg := validate(capability, req); msg != "" {
+		return render(e, "playground_result", view{"Status": http.StatusBadRequest, "Res": apiResponse{Error: msg}})
+	}
+
+	s, _ := loadSettings(e.App)
+	extendDeadlines(e, s.timeoutFor(capability))
+	start := time.Now()
+	res, status := route(e.Request.Context(), e.App, apiCall{capability: capability, req: req, key: "playground"})
+
+	return render(e, "playground_result", view{
+		"Status": status,
+		"Res":    res,
+		"Took":   time.Since(start).Round(time.Millisecond),
+	})
+}

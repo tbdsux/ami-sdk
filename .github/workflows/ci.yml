@@ -32,3 +32,24 @@ jobs:
       # Includes internal/lint. Live API tests skip without AMI_LIVE=1.
       - name: go test
         run: go test -race ./...
+
+  # The router is its own module (it depends on PocketBase), so ./... above skips it.
+  # gofmt and the style lint above already cover its files.
+  router:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: router
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: router/go.mod
+          cache-dependency-path: router/go.sum
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race ./...
