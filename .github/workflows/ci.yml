@@ -53,3 +53,25 @@ jobs:
 
       - name: go test
         run: go test -race ./...
+
+  # The router's other clients. The Go client is in the root module, so the test job covers it.
+  # These use the runner's own Python, Node and Rust.
+  router-clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: python
+        working-directory: router-clients/python
+        run: python3 -m unittest -v
+
+      - name: javascript
+        working-directory: router-clients/javascript
+        run: npm test
+
+      - name: rust
+        working-directory: router-clients/rust
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
