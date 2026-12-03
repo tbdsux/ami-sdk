@@ -21,6 +21,9 @@ var roles = map[string]string{
 	"member": "members",
 }
 
+// errNoInvite means the setup link expired, or was used, replaced or revoked.
+var errNoInvite = errors.New("invite not found")
+
 // errRoleChanged means the invited email got an account with another role
 // after the link was made, e.g. in the PocketBase admin.
 var errRoleChanged = errors.New("invite role doesn't match the account")
@@ -34,20 +37,30 @@ func roleOf(user *core.Record) string {
 	return "member"
 }
 
-// findUser returns the admin or member with email, or nil. PocketBase's
-// temporary installer account doesn't count.
+// findUser returns the admin or member with email, ignoring case, or nil.
+// PocketBase's temporary installer account doesn't count.
 func findUser(app core.App, email string) *core.Record {
-	if email == "" || email == core.DefaultInstallerEmail {
+	if email == "" || reservedEmail(email) {
 		return nil
 	}
 
+	// Not FindAuthRecordByEmail: it matches case-sensitively, and an account
+	// made in the PocketBase admin keeps the capitals it was typed with.
+	match := dbx.NewExp("[[email]] = {:email} COLLATE NOCASE", dbx.Params{"email": email})
 	for _, col := range []string{core.CollectionNameSuperusers, "members"} {
-		if rec, err := app.FindAuthRecordByEmail(col, email); err == nil {
+		rec := &core.Record{}
+		if err := app.RecordQuery(col).AndWhere(match).Limit(1).One(rec); err == nil {
 			return rec
 		}
 	}
 
 	return nil
+}
+
+// reservedEmail reports whether email is PocketBase's installer address. An
+// account with it could never sign in, and would make setup start over.
+func reservedEmail(email string) bool {
+	return strings.EqualFold(email, core.DefaultInstallerEmail)
 }
 
 // newInvite makes a setup link for email and returns its token, which is shown
@@ -90,35 +103,48 @@ func findInvite(app core.App, token string) *core.Record {
 	return inv
 }
 
-// acceptInvite sets password on the invited account, creating it first for a
-// new user, and uses the invite up.
-func acceptInvite(app core.App, inv *core.Record, password string) (*core.Record, error) {
-	email, role := inv.GetString("email"), inv.GetString("role")
-	user := findUser(app, email)
-
-	switch {
-	case user == nil:
-		col, err := app.FindCollectionByNameOrId(roles[role])
-		if err != nil {
-			return nil, err
+// acceptInvite sets password on the account token's invite is for, creating
+// it first for a new user, and uses the invite up. The lookups run in the
+// transaction, so a second accept, a revoke or an account change at the same
+// time can't land between the checks and the writes.
+func acceptInvite(app core.App, token, password string) (*core.Record, error) {
+	var user *core.Record
+	err := app.RunInTransaction(func(tx core.App) error {
+		inv := findInvite(tx, token)
+		if inv == nil {
+			return errNoInvite
 		}
 
-		user = core.NewRecord(col)
-		user.SetEmail(email)
-	case roleOf(user) != role:
-		// A member link must never reset an admin's password.
-		return nil, errRoleChanged
-	}
+		email, role := inv.GetString("email"), inv.GetString("role")
+		user = findUser(tx, email)
 
-	user.SetPassword(password)
+		switch {
+		case user == nil:
+			col, err := tx.FindCollectionByNameOrId(roles[role])
+			if err != nil {
+				return err
+			}
 
-	return user, app.RunInTransaction(func(tx core.App) error {
+			user = core.NewRecord(col)
+			user.SetEmail(email)
+		case roleOf(user) != role:
+			// A member link must never reset an admin's password.
+			return errRoleChanged
+		}
+
+		user.SetPassword(password)
+
 		if err := tx.Save(user); err != nil {
 			return err
 		}
 
 		return tx.Delete(inv)
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	return user, nil
 }
 
 func usersPage(e *core.RequestEvent) error {
@@ -169,6 +195,8 @@ func createInvite(e *core.RequestEvent) error {
 	switch {
 	case roles[role] == "":
 		data["Error"] = "Pick a role."
+	case reservedEmail(email):
+		data["Error"] = email + " is reserved by PocketBase."
 	case user != nil && roleOf(user) != role:
 		data["Error"] = email + " already has an account with the " + roleOf(user) +
 			" role. Remove it first to change the role."
@@ -254,7 +282,9 @@ func inviteView(app core.App, inv *core.Record) view {
 
 // inviteSubmit sets the password from a setup link and signs the user in.
 func inviteSubmit(e *core.RequestEvent) error {
-	inv := findInvite(e.App, e.Request.PathValue("token"))
+	token := e.Request.PathValue("token")
+	// Only for the page; acceptInvite checks the link again in its transaction.
+	inv := findInvite(e.App, token)
 	data := inviteView(e.App, inv)
 
 	if inv == nil {
@@ -266,9 +296,11 @@ func inviteSubmit(e *core.RequestEvent) error {
 		return render(e, "invite", data)
 	}
 
-	user, err := acceptInvite(e.App, inv, e.Request.FormValue("password"))
+	user, err := acceptInvite(e.App, token, e.Request.FormValue("password"))
 
 	switch {
+	case errors.Is(err, errNoInvite):
+		return render(e, "invite", view{})
 	case errors.Is(err, errRoleChanged):
 		data["Error"] = "This link no longer matches the account. Ask an admin for a new one."
 	case err != nil:
@@ -304,6 +336,8 @@ func accountSubmit(e *core.RequestEvent) error {
 	switch {
 	case !user.ValidatePassword(f("current")):
 		data["Error"] = "Your current password is wrong."
+	case reservedEmail(email):
+		data["Error"] = email + " is reserved by PocketBase."
 	case !strings.EqualFold(email, old) && findUser(e.App, email) != nil:
 		data["Error"] = "Another account already uses " + email + "."
 	case f("password") != f("confirm"):
@@ -322,13 +356,18 @@ func accountSubmit(e *core.RequestEvent) error {
 		user.SetPassword(f("password"))
 	}
 
-	// A pending setup link for the old email would otherwise recreate that account.
+	// A pending setup link for the old email would otherwise recreate that
+	// account, and one for the new email would reset this account's password.
 	err := e.App.RunInTransaction(func(tx core.App) error {
 		if err := tx.Save(user); err != nil {
 			return err
 		}
 
-		return deleteInvites(tx, old)
+		if err := deleteInvites(tx, old); err != nil {
+			return err
+		}
+
+		return deleteInvites(tx, email)
 	})
 	if err != nil {
 		data["Error"] = err.Error()

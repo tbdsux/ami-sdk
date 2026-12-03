@@ -28,7 +28,7 @@ func main() {
 // register binds the router's hooks, jobs and routes to app.
 func register(app core.App) {
 	app.OnRecordAfterCreateSuccess("providers").BindFunc(addRoutes)
-	app.Cron().MustAdd("ami_requests_cleanup", "0 3 * * *", func() { cleanupRequests(app) })
+	app.Cron().MustAdd("ami_cleanup", "0 3 * * *", func() { cleanup(app) })
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		se.InstallerFunc = printSetupURL
 		bindRoutes(se.Router)
@@ -43,15 +43,18 @@ func bindRoutes(r *router.Router[*core.RequestEvent]) {
 	v1.GET("/providers", handleProviders)
 	v1.POST("/{capability}", handleAPI)
 
-	r.GET("/setup", setupPage)
-	r.POST("/setup", setupSubmit)
-	r.GET("/login", loginPage)
-	r.POST("/login", loginSubmit)
-	r.POST("/logout", logout)
-	r.GET("/invite/{token}", invitePage)
-	r.POST("/invite/{token}", inviteSubmit)
+	// Not on /v1: API clients send a key, not a cookie, and aren't browsers.
+	pages := r.Group("")
+	pages.BindFunc(withCSP, requireSameOrigin)
+	pages.GET("/setup", setupPage)
+	pages.POST("/setup", setupSubmit)
+	pages.GET("/login", loginPage)
+	pages.POST("/login", loginSubmit)
+	pages.POST("/logout", logout)
+	pages.GET("/invite/{token}", invitePage)
+	pages.POST("/invite/{token}", inviteSubmit)
 
-	d := r.Group("")
+	d := pages.Group("")
 	d.BindFunc(requireUser)
 	d.GET("/{$}", overviewPage)
 	d.GET("/providers", providersPage)

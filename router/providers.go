@@ -1,6 +1,9 @@
 package main
 
 import (
+	"net/http"
+	"strings"
+
 	ami "github.com/tbdsux/ami-sdk"
 	"github.com/tbdsux/ami-sdk/brave"
 	"github.com/tbdsux/ami-sdk/brightdata"
@@ -41,8 +44,18 @@ type conf map[string]string
 
 // sdk returns the ami.Config most providers take.
 func (c conf) sdk() ami.Config {
-	return ami.Config{APIKey: c["api_key"], BaseURL: c["base_url"]}
+	return ami.Config{APIKey: c["api_key"], BaseURL: c["base_url"], HTTPClient: upstream}
 }
+
+// upstream is the HTTP client every provider shares. http.DefaultClient keeps
+// only 2 idle connections per host, so concurrent calls to one provider would
+// keep paying for new TLS handshakes.
+var upstream = func() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 64
+
+	return &http.Client{Transport: t}
+}()
 
 // providerDef is one SDK provider the router can send requests to.
 type providerDef struct {
@@ -53,6 +66,26 @@ type providerDef struct {
 	New    func(conf) any
 	// Caps lists the capabilities the client implements, filled in by init.
 	Caps []string
+	// Needs maps a capability to the optional field it can't run without.
+	Needs map[string]string
+}
+
+// missing returns the label of the field that c lacks for capability, or ""
+// when nothing is missing.
+func (d *providerDef) missing(c conf, capability string) string {
+	key := d.Needs[capability]
+	if key == "" || c[key] != "" {
+		return ""
+	}
+
+	for _, f := range d.Fields {
+		if f.Key == key {
+			label, _, _ := strings.Cut(f.Label, " (") // "SERP zone (for search)" reads as "SERP zone"
+			return label
+		}
+	}
+
+	return key
 }
 
 var (
@@ -163,15 +196,17 @@ var registry = []*providerDef{
 			},
 			baseURL,
 		},
-		New: newBrightData,
+		Needs: map[string]string{"search": "serp_zone", "scrape": "unlocker_zone"},
+		New:   newBrightData,
 	},
 }
 
 func newCloudflare(c conf) any {
 	return cloudflare.New(cloudflare.Config{
-		AccountID: c["account_id"],
-		APIToken:  c["api_token"],
-		BaseURL:   c["base_url"],
+		AccountID:  c["account_id"],
+		APIToken:   c["api_token"],
+		BaseURL:    c["base_url"],
+		HTTPClient: upstream,
 	})
 }
 
@@ -181,6 +216,7 @@ func newBrightData(c conf) any {
 		SerpZone:     c["serp_zone"],
 		UnlockerZone: c["unlocker_zone"],
 		BaseURL:      c["base_url"],
+		HTTPClient:   upstream,
 	})
 }
 

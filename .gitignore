@@ -18,3 +18,9 @@
 # Router app data and binary
 /router/pb_data/
 /router/router
+
+# Router client build output
+/router-clients/rust/target/
+/router-clients/typescript/node_modules/
+/router-clients/typescript/dist/
+__pycache__/

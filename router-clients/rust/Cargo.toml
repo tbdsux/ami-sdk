@@ -1,0 +1,15 @@
+[package]
+name = "ami-router"
+version = "0.1.0"
+edition = "2024"
+# Edition 2024's minimum, and the highest any dependency declares (ureq).
+rust-version = "1.85"
+description = "Client for the AMI Router's HTTP API"
+license = "MIT"
+repository = "https://github.com/tbdsux/ami-sdk"
+readme = "README.md"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", features = ["json"] }
