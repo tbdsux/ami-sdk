@@ -1,0 +1,11 @@
+{
+  "name": "ami-router",
+  "version": "0.1.0",
+  "description": "Client for the AMI Router's HTTP API",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" }
+}
