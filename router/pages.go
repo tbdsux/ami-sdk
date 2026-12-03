@@ -29,10 +29,13 @@ func (s providerStat) Rate() int {
 func overviewPage(e *core.RequestEvent) error {
 	since := time.Now().UTC().Add(-24 * time.Hour).Format("2006-01-02 15:04:05.000Z")
 	var stats []providerStat
+	// A client that hung up (499) says nothing about the provider.
 	err := e.App.DB().NewQuery(`
 		SELECT provider, COUNT(*) AS total, SUM(ok) AS ok, AVG(duration_ms) AS avg_ms
-		FROM requests WHERE created >= {:since}
-		GROUP BY provider ORDER BY total DESC`).Bind(dbx.Params{"since": since}).All(&stats)
+		FROM requests WHERE created >= {:since} AND status != {:closed}
+		GROUP BY provider ORDER BY total DESC`).
+		Bind(dbx.Params{"since": since, "closed": statusClientClosed}).
+		All(&stats)
 	if err != nil {
 		return err
 	}
@@ -218,6 +221,8 @@ type routeView struct {
 	Enabled         bool
 	ProviderEnabled bool
 	Streams         bool
+	// Missing is the provider field this route waits for, if any.
+	Missing string
 }
 
 // routeCard returns the template data for one capability's routing list.
@@ -230,6 +235,10 @@ func routeCard(app core.App, capability string) (view, error) {
 	var list []routeView
 	for _, r := range routes {
 		p := r.ExpandedOne("provider")
+		if p == nil {
+			continue // deleted since the query
+		}
+
 		def := providerByName[p.GetString("name")]
 		if def == nil {
 			continue
@@ -241,6 +250,7 @@ func routeCard(app core.App, capability string) (view, error) {
 			Enabled:         r.GetBool("enabled"),
 			ProviderEnabled: p.GetBool("enabled"),
 			Streams:         streams(def.New(conf{}), capability),
+			Missing:         def.missing(providerConf(p), capability),
 		})
 	}
 
@@ -374,7 +384,7 @@ func playgroundSubmit(e *core.RequestEvent) error {
 	s, _ := loadSettings(e.App)
 	extendDeadlines(e, s.timeoutFor(capability))
 	start := time.Now()
-	res, status := route(e.Request.Context(), e.App, apiCall{capability: capability, req: req, key: "playground"})
+	res, status := route(e.Request.Context(), e.App, s, apiCall{capability: capability, req: req, key: "playground"})
 
 	return render(e, "playground_result", view{
 		"Status": status,

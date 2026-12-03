@@ -165,9 +165,11 @@ func validate(capability string, req apiRequest) string {
 		return "resume_id needs the provider that started the job"
 	case req.Stream && capability != "answer" && capability != "research":
 		return "stream works only with answer and research"
+	case req.Limit < 0:
+		return "limit can't be negative"
 	case req.ResumeID != "":
 		return ""
-	case byURL && req.URL == "":
+	case byURL && strings.TrimSpace(req.URL) == "":
 		return "url is required"
 	case !byURL && strings.TrimSpace(req.Query) == "":
 		return "query is required"
@@ -175,6 +177,9 @@ func validate(capability string, req apiRequest) string {
 
 	return ""
 }
+
+// statusClientClosed is nginx's 499: the client went away before the reply.
+const statusClientClosed = 499
 
 // statusFor maps a routing error to the HTTP status the API returns.
 func statusFor(err error) int {
@@ -186,6 +191,8 @@ func statusFor(err error) int {
 		return http.StatusAccepted
 	case errors.Is(err, errNoProvider):
 		return http.StatusServiceUnavailable
+	case errors.Is(err, context.Canceled):
+		return statusClientClosed
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
 	}
@@ -200,10 +207,9 @@ type apiCall struct {
 	key        string // the API key's name, for the request log
 }
 
-// route runs c through the router and returns the response and its HTTP status.
-// The dashboard playground uses it too.
-func route(ctx context.Context, app core.App, c apiCall) (apiResponse, int) {
-	s, _ := loadSettings(app)
+// route runs c through the router with settings s and returns the response
+// and its HTTP status. The dashboard playground uses it too.
+func route(ctx context.Context, app core.App, s settings, c apiCall) (apiResponse, int) {
 	cands, err := candidates(app, c.capability, c.req.Provider)
 	if err != nil {
 		return apiResponse{Error: err.Error()}, http.StatusInternalServerError
@@ -272,10 +278,10 @@ func handleAPI(e *core.RequestEvent) error {
 	key, _ := e.Get("keyName").(string)
 	c := apiCall{capability: capability, req: req, key: key}
 	if req.Stream {
-		return streamAPI(e, c)
+		return streamAPI(e, s, c)
 	}
 
-	res, status := route(e.Request.Context(), e.App, c)
+	res, status := route(e.Request.Context(), e.App, s, c)
 
 	return e.JSON(status, res)
 }
@@ -293,14 +299,18 @@ func extendDeadlines(e *core.RequestEvent, d time.Duration) {
 // streamAPI serves a streamed answer or research report as server-sent events.
 // If every provider fails before sending anything, the client gets a plain
 // JSON error with a real status instead of an event stream.
-func streamAPI(e *core.RequestEvent, c apiCall) error {
-	s, _ := loadSettings(e.App)
+func streamAPI(e *core.RequestEvent, s settings, c apiCall) error {
 	cands, err := candidates(e.App, c.capability, c.req.Provider)
 	if err != nil {
 		return e.JSON(http.StatusInternalServerError, apiResponse{Error: err.Error()})
 	}
 
 	cands = slices.DeleteFunc(cands, func(cd candidate) bool { return !streams(cd.client, c.capability) })
+	if c.req.Provider != "" && len(cands) == 0 {
+		msg := fmt.Sprintf("provider %q isn't enabled for %s or can't stream it", c.req.Provider, c.capability)
+		return e.JSON(http.StatusBadRequest, apiResponse{Error: msg})
+	}
+
 	ctx, cancel := context.WithTimeout(e.Request.Context(), s.timeoutFor(c.capability))
 	defer cancel()
 
@@ -323,8 +333,13 @@ func streamAPI(e *core.RequestEvent, c apiCall) error {
 	status := statusFor(err)
 	logRequest(e.App, c, served, status, time.Since(start), failed, err)
 
-	if !started {
+	if !started && err != nil {
 		return e.JSON(status, finish(apiResponse{}, served, failed, err, false))
+	}
+
+	// A provider can finish without sending any text; the client still expects a stream.
+	if !started {
+		startStream(e)
 	}
 
 	return sse(e, "done", finish(apiResponse{}, served, failed, err, false))
@@ -367,7 +382,9 @@ func sse(e *core.RequestEvent, event string, v any) error {
 	}
 
 	if event != "" {
-		fmt.Fprintf(e.Response, "event: %s\n", event)
+		if _, err := fmt.Fprintf(e.Response, "event: %s\n", event); err != nil {
+			return err
+		}
 	}
 
 	if _, err := fmt.Fprintf(e.Response, "data: %s\n\n", b); err != nil {
@@ -391,13 +408,20 @@ func logRequest(app core.App, c apiCall, served string, status int, took time.Du
 		served = failed[len(failed)-1].Provider
 	}
 
+	// The last failure only counts as a failover if the router moved on from it.
+	failovers := len(failed)
+	if err != nil {
+		failovers = max(failovers-1, 0)
+	}
+
 	r := core.NewRecord(col)
 	r.Set("capability", c.capability)
 	r.Set("provider", served)
-	r.Set("ok", err == nil)
+	// A pending job is running fine at the provider, so it isn't a failure.
+	r.Set("ok", err == nil || status == http.StatusAccepted)
 	r.Set("status", status)
 	r.Set("duration_ms", took.Milliseconds())
-	r.Set("failovers", len(failed))
+	r.Set("failovers", failovers)
 	r.Set("key", c.key)
 
 	if err != nil {
@@ -429,9 +453,11 @@ func newKey() string {
 }
 
 // requireKey checks the router API key sent as "Authorization: Bearer <key>".
+// The scheme is case-insensitive (RFC 7235), so "bearer" works too.
 func requireKey(e *core.RequestEvent) error {
-	key, ok := strings.CutPrefix(e.Request.Header.Get("Authorization"), "Bearer ")
-	if !ok || key == "" {
+	scheme, key, _ := strings.Cut(e.Request.Header.Get("Authorization"), " ")
+	key = strings.TrimSpace(key)
+	if !strings.EqualFold(scheme, "Bearer") || key == "" {
 		return e.JSON(http.StatusUnauthorized, apiResponse{Error: "missing API key: send Authorization: Bearer <key>"})
 	}
 

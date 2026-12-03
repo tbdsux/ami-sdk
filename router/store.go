@@ -38,12 +38,21 @@ func loadSettings(app core.App) (settings, *core.Record) {
 
 	r := recs[0]
 
+	// A timeout set to 0 in the PocketBase admin would fail every call at once.
 	return settings{
 		Fallback:      r.GetBool("fallback"),
-		Timeout:       r.GetInt("timeout"),
-		LongTimeout:   r.GetInt("long_timeout"),
+		Timeout:       positiveOr(r.GetInt("timeout"), defaultSettings.Timeout),
+		LongTimeout:   positiveOr(r.GetInt("long_timeout"), defaultSettings.LongTimeout),
 		RetentionDays: r.GetInt("retention_days"),
 	}, r
+}
+
+func positiveOr(n, def int) int {
+	if n <= 0 {
+		return def
+	}
+
+	return n
 }
 
 // saveSettings stores s in the single router_settings record, creating it on first save.
@@ -93,7 +102,7 @@ func candidates(app core.App, capability, only string) ([]candidate, error) {
 	routes, err := app.FindRecordsByFilter(
 		"routes",
 		"capability = {:c} && enabled = true && provider.enabled = true",
-		"priority",
+		"priority,id", // the order the Routing page shows
 		0,
 		0,
 		dbx.Params{"c": capability},
@@ -109,12 +118,17 @@ func candidates(app core.App, capability, only string) ([]candidate, error) {
 	var out []candidate
 	for _, r := range routes {
 		p := r.ExpandedOne("provider")
-		def := providerByName[p.GetString("name")]
-		if def == nil || (only != "" && def.Name != only) {
+		if p == nil {
+			continue // deleted since the query
+		}
+
+		// Checked here rather than when routes are made, so filling in the field later is enough.
+		def, c := providerByName[p.GetString("name")], providerConf(p)
+		if def == nil || (only != "" && def.Name != only) || def.missing(c, capability) != "" {
 			continue
 		}
 
-		out = append(out, candidate{name: def.Name, client: def.New(providerConf(p))})
+		out = append(out, candidate{name: def.Name, client: def.New(c)})
 	}
 
 	return out, nil
@@ -134,7 +148,12 @@ func addRoutes(e *core.RecordEvent) error {
 	}
 
 	for _, c := range def.Caps {
-		n, err := e.App.CountRecords(col, dbx.HashExp{"capability": c})
+		// Not a count: a removed provider leaves a gap, and the count would collide with the last route.
+		var n int
+		err := e.App.DB().Select("COALESCE(MAX([[priority]]) + 1, 0)").
+			From("routes").
+			Where(dbx.HashExp{"capability": c}).
+			Row(&n)
 		if err != nil {
 			return err
 		}
@@ -176,25 +195,26 @@ func routesFor(app core.App, capability string) ([]*core.Record, error) {
 
 // moveRoute swaps a route with its neighbour (dir -1 moves it up, +1 down),
 // then renumbers the whole list so gaps left by removed providers go away.
-// It returns the route's capability.
-func moveRoute(app core.App, id string, dir int) (string, error) {
-	route, err := app.FindRecordById("routes", id)
-	if err != nil {
-		return "", err
-	}
+// It returns the route's capability. The list is read in the transaction, so
+// two moves at once can't renumber from the same stale order.
+func moveRoute(app core.App, id string, dir int) (capability string, err error) {
+	err = app.RunInTransaction(func(tx core.App) error {
+		route, err := tx.FindRecordById("routes", id)
+		if err != nil {
+			return err
+		}
 
-	capability := route.GetString("capability")
-	list, err := routesFor(app, capability)
-	if err != nil {
-		return "", err
-	}
+		capability = route.GetString("capability")
+		list, err := routesFor(tx, capability)
+		if err != nil {
+			return err
+		}
 
-	i := slices.IndexFunc(list, func(r *core.Record) bool { return r.Id == id })
-	if j := i + dir; i >= 0 && j >= 0 && j < len(list) {
-		list[i], list[j] = list[j], list[i]
-	}
+		i := slices.IndexFunc(list, func(r *core.Record) bool { return r.Id == id })
+		if j := i + dir; i >= 0 && j >= 0 && j < len(list) {
+			list[i], list[j] = list[j], list[i]
+		}
 
-	return capability, app.RunInTransaction(func(tx core.App) error {
 		for n, r := range list {
 			r.Set("priority", n)
 
@@ -205,6 +225,8 @@ func moveRoute(app core.App, id string, dir int) (string, error) {
 
 		return nil
 	})
+
+	return capability, err
 }
 
 // cleanupRequests deletes request logs older than the retention setting.

@@ -20,12 +20,13 @@
     <ol class="stops">
       {{$n := len .Routes}}{{$cap := .Capability}}{{$lead := false}}
       {{range $i, $r := .Routes}}
-      {{$on := and .Enabled .ProviderEnabled}}{{$first := and $on (not $lead)}}{{if $first}}{{$lead = true}}{{end}}
+      {{$on := and .Enabled .ProviderEnabled (not .Missing)}}{{$first := and $on (not $lead)}}{{if $first}}{{$lead = true}}{{end}}
       <li class="{{if not $on}}off{{end}}{{if $first}}first{{end}}">
         {{/* The name and badges wrap in a narrow card; the controls keep their own column so every row lines up. */}}
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <span class="font-medium {{if not $on}}text-muted-foreground line-through{{end}}">{{.Label}}</span>
           {{if $first}}<span class="text-xs text-muted-foreground">tried first</span>{{end}}
+          {{with .Missing}}<span class="text-xs text-muted-foreground">Not used until {{.}} is set</span>{{end}}
           {{if or (not .ProviderEnabled) .Streams}}
           <span class="ms-auto flex gap-1">
             {{if not .ProviderEnabled}}<span class="badge" data-variant="secondary">provider off</span>{{end}}

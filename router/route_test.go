@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"iter"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/pocketbase/pocketbase/core"
 	ami "github.com/tbdsux/ami-sdk"
 )
 
@@ -101,6 +103,46 @@ func TestTryStream(t *testing.T) {
 	}
 }
 
+func TestRoutePriority(t *testing.T) {
+	app := newTestApp(t)
+	defer app.Cleanup()
+
+	seed(t, app, [2]string{"exa", ""}, [2]string{"tavily", ""})
+
+	// Removing exa leaves a gap at the top, so a count of routes would give serper tavily's priority.
+	if err := app.Delete(findProvider(app, "exa")); err != nil {
+		t.Fatal(err)
+	}
+
+	col, err := app.FindCollectionByNameOrId("providers")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	serper := core.NewRecord(col)
+	serper.Set("name", "serper")
+	serper.Set("enabled", true)
+
+	if err := app.Save(serper); err != nil {
+		t.Fatal(err)
+	}
+
+	routes, err := routesFor(app, "search")
+	if err != nil || len(routes) != 2 || routes[0].GetInt("priority") >= routes[1].GetInt("priority") {
+		t.Fatalf("search routes %d (err %v), want 2 with distinct priorities", len(routes), err)
+	}
+
+	if _, err := moveRoute(app, routes[1].Id, -1); err != nil {
+		t.Fatal(err)
+	}
+
+	cands, err := candidates(app, "search", "")
+	names := convert(cands, func(c candidate) string { return c.name })
+	if err != nil || !slices.Equal(names, []string{"serper", "tavily"}) {
+		t.Errorf("after moving serper up: %v (err %v), want [serper tavily]", names, err)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	cases := []struct {
 		capability string
@@ -110,6 +152,8 @@ func TestValidate(t *testing.T) {
 		{"search", apiRequest{Query: "go"}, ""},
 		{"search", apiRequest{}, "query is required"},
 		{"scrape", apiRequest{Query: "go"}, "url is required"},
+		{"scrape", apiRequest{URL: " "}, "url is required"},
+		{"search", apiRequest{Query: "go", Limit: -1}, "limit can't be negative"},
 		{"search", apiRequest{Query: "go", ResumeID: "j"}, "resume_id works only with crawl and research"},
 		{"research", apiRequest{ResumeID: "j"}, "resume_id needs the provider that started the job"},
 		{"research", apiRequest{ResumeID: "j", Provider: "exa"}, ""},
@@ -120,5 +164,38 @@ func TestValidate(t *testing.T) {
 		if got := validate(c.capability, c.req); got != c.want {
 			t.Errorf("validate(%s, %+v) = %q, want %q", c.capability, c.req, got, c.want)
 		}
+	}
+}
+
+func TestBrightDataNeedsItsZone(t *testing.T) {
+	app := newTestApp(t)
+	defer app.Cleanup()
+
+	col, err := app.FindCollectionByNameOrId("providers")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Only the SERP zone, so search works but scrape has no Web Unlocker zone to use.
+	p := core.NewRecord(col)
+	p.Set("name", "brightdata")
+	p.Set("enabled", true)
+	p.Set("config", conf{"api_key": "k", "serp_zone": "serp_api1"})
+
+	if err := app.Save(p); err != nil {
+		t.Fatal(err)
+	}
+
+	for capability, want := range map[string]int{"search": 1, "scrape": 0} {
+		cands, err := candidates(app, capability, "")
+		if err != nil || len(cands) != want {
+			t.Errorf("%s: %d candidates (err %v), want %d", capability, len(cands), err, want)
+		}
+	}
+
+	card, err := routeCard(app, "scrape")
+	routes, _ := card["Routes"].([]routeView)
+	if err != nil || len(routes) != 1 || routes[0].Missing != "Web Unlocker zone" {
+		t.Errorf("scrape routes %+v (err %v), want one missing the Web Unlocker zone", routes, err)
 	}
 }
