@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	ami "github.com/tbdsux/ami-sdk"
 	"github.com/tbdsux/ami-sdk/internal/httpx"
@@ -45,7 +46,10 @@ var (
 // dashboard. cfg.BaseURL is the router's address, http://127.0.0.1:8090 by default.
 func New(cfg ami.Config) *Client {
 	auth := httpx.H("Authorization", "Bearer "+cfg.APIKey)
-	return &Client{hc: httpx.New(provider, cfg, auth), base: cfg.Base(defaultBase)}
+	// A trailing slash would make //v1/... paths, which the router redirects as GETs.
+	base := strings.TrimRight(cfg.Base(defaultBase), "/")
+
+	return &Client{hc: httpx.New(provider, cfg, auth), base: base}
 }
 
 // Options are the fields every router endpoint takes. Pass them as any request's Options.

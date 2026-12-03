@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -24,6 +25,12 @@ func fakeRouter(t *testing.T, got *map[string]any) *amirouter.Client {
 	})
 
 	mux.HandleFunc("POST /v1/research", func(w http.ResponseWriter, r *http.Request) {
+		if (*got)["stream"] == true { // a stream cut off before the done event
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"provider\":\"exa\",\"text\":\"Go was \"}\n\n")
+			return
+		}
+
 		w.WriteHeader(http.StatusAccepted)
 		fmt.Fprint(w, `{"provider":"exa","pending":true,"id":"job1"}`)
 	})
@@ -114,5 +121,32 @@ func TestAnswerStreamFailsPartway(t *testing.T) {
 
 	if got["stream"] != true {
 		t.Errorf("request body = %v, want stream: true", got)
+	}
+}
+
+func TestResearchStreamCutOff(t *testing.T) {
+	var got map[string]any
+	c := fakeRouter(t, &got)
+
+	text, _, _, err := httpx.Collect(c.ResearchStream(context.Background(), ami.ResearchRequest{Query: "go"}))
+	if text != "Go was " || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("text = %q, err = %v; want the chunk, then io.ErrUnexpectedEOF", text, err)
+	}
+}
+
+func TestBaseURLTrailingSlash(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/providers" {
+			t.Errorf("path = %q, want /v1/providers", r.URL.Path)
+		}
+
+		fmt.Fprint(w, `{"search":["serper","exa"]}`)
+	}))
+
+	defer srv.Close()
+
+	got, err := amirouter.New(ami.Config{APIKey: "k", BaseURL: srv.URL + "/"}).Providers(context.Background())
+	if err != nil || len(got["search"]) != 2 {
+		t.Fatalf("providers = %v, err = %v", got, err)
 	}
 }

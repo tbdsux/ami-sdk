@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"iter"
 	"net/http"
 
@@ -40,6 +41,9 @@ func (c *Client) stream(ctx context.Context, endpoint string, body request, opts
 				return
 			}
 		}
+
+		// The router ends every stream it finishes with the done event.
+		yield(ami.Chunk{}, fmt.Errorf("%s: stream ended before the done event: %w", provider, io.ErrUnexpectedEOF))
 	}
 }
 

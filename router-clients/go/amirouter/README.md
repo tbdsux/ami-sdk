@@ -63,7 +63,7 @@ Pass `*amirouter.Options` as any request's `Options`. Each reply's `Raw` is the 
   }
   ```
 
-- **A stream that fails partway** yields an error after the chunks that arrived.
+- **A stream that fails partway** yields an error after the chunks that arrived. One cut off before the router finishes it yields an error wrapping `io.ErrUnexpectedEOF`.
 
 ## Develop
 
