@@ -153,21 +153,38 @@ func setSession(e *core.RequestEvent, user *core.Record) error {
 		return err
 	}
 
-	e.SetCookie(&http.Cookie{
-		Name:     sessionCookie,
-		Value:    token,
-		Path:     "/",
-		MaxAge:   int(user.Collection().AuthToken.Duration),
-		HttpOnly: true,
-		Secure:   isHTTPS(e),
-		SameSite: http.SameSiteLaxMode,
-	})
+	setSessionCookie(e, token, int(user.Collection().AuthToken.Duration))
 
 	return nil
 }
 
+// setSessionCookie writes the session cookie. Logout clears it through here
+// too, since a browser only replaces a cookie set with the same attributes.
+func setSessionCookie(e *core.RequestEvent, token string, maxAge int) {
+	e.SetCookie(&http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   isHTTPS(e),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// logout signs the user out on every device. A new token key voids every
+// token issued for the account, so a copied cookie stops working too.
 func logout(e *core.RequestEvent) error {
-	e.SetCookie(&http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true})
+	if user := sessionUser(e); user != nil {
+		user.RefreshTokenKey()
+
+		if err := e.App.Save(user); err != nil {
+			return err
+		}
+	}
+
+	setSessionCookie(e, "", -1)
+
 	return redirect(e, "/login")
 }
 
@@ -214,12 +231,15 @@ func setupSubmit(e *core.RequestEvent) error {
 	}
 
 	f := e.Request.FormValue
+	email := strings.ToLower(strings.TrimSpace(f("email")))
 	name, s := parseSettings(e.Request)
-	data := view{"Token": f("token"), "Email": f("email"), "Settings": s, "Name": name}
+	data := view{"Token": f("token"), "Email": email, "Settings": s, "Name": name}
 
 	switch {
 	case !installerToken(e.App, f("token")):
 		data["Error"] = "The setup link is invalid or expired. Restart the server to print a new one."
+	case reservedEmail(email):
+		data["Error"] = email + " is reserved by PocketBase."
 	case f("password") != f("confirm"):
 		data["Error"] = "The passwords don't match."
 	}
@@ -228,7 +248,7 @@ func setupSubmit(e *core.RequestEvent) error {
 		return render(e, "setup", data)
 	}
 
-	admin, err := createAdmin(e.App, strings.TrimSpace(f("email")), f("password"), name, s)
+	admin, err := createAdmin(e.App, email, f("password"), name, s)
 	if err != nil {
 		data["Error"] = err.Error()
 		return render(e, "setup", data)
@@ -249,29 +269,31 @@ func createAdmin(app core.App, email, password, name string, s settings) (*core.
 	admin.SetEmail(email)
 	admin.SetPassword(password)
 
-	if err := app.Save(admin); err != nil {
-		return nil, err
-	}
-
-	if err := saveSettings(app, s); err != nil {
-		return nil, err
-	}
-
 	ps, err := app.Settings().Clone()
 	if err != nil {
 		return nil, err
 	}
 
 	ps.Meta.AppName = name
-	// The dashboard login doesn't go through PocketBase's auth API, so it needs its own limit.
+	// The dashboard's password checks don't go through PocketBase's auth API, so they need their own limits.
 	ps.RateLimits.Enabled = true
-	ps.RateLimits.Rules = append(ps.RateLimits.Rules, core.RateLimitRule{
-		Label:       "POST /login",
-		MaxRequests: 5,
-		Duration:    60,
-	})
+	ps.RateLimits.Rules = append(ps.RateLimits.Rules,
+		core.RateLimitRule{Label: "POST /login", MaxRequests: 5, Duration: 60},
+		core.RateLimitRule{Label: "POST /account", MaxRequests: 5, Duration: 60},
+	)
 
-	return admin, app.Save(ps)
+	// All or nothing: once the admin exists setup is closed, so it can't be finished later.
+	return admin, app.RunInTransaction(func(tx core.App) error {
+		if err := tx.Save(admin); err != nil {
+			return err
+		}
+
+		if err := saveSettings(tx, s); err != nil {
+			return err
+		}
+
+		return tx.Save(ps)
+	})
 }
 
 // parseSettings reads the settings form shared by setup and the settings page.

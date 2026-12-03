@@ -28,7 +28,7 @@ func main() {
 // register binds the router's hooks, jobs and routes to app.
 func register(app core.App) {
 	app.OnRecordAfterCreateSuccess("providers").BindFunc(addRoutes)
-	app.Cron().MustAdd("ami_requests_cleanup", "0 3 * * *", func() { cleanupRequests(app) })
+	app.Cron().MustAdd("ami_cleanup", "0 3 * * *", func() { cleanup(app) })
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		se.InstallerFunc = printSetupURL
 		bindRoutes(se.Router)

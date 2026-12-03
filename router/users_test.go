@@ -154,6 +154,27 @@ func TestUserRoles(t *testing.T) {
 			ExpectedContent: []string{"/invite/", "Send this link to new@example.com so they can set up their account"},
 			AfterTestFunc:   expectCount("invites", 2),
 		}},
+		{admin, tests.ApiScenario{
+			Name:            "no setup link for PocketBase's installer email",
+			Method:          http.MethodPost,
+			URL:             "/users",
+			Body:            strings.NewReader("email=__PBInstaller%40example.com&role=admin"),
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{"__pbinstaller@example.com is reserved by PocketBase"},
+			AfterTestFunc:   expectCount("invites", 1),
+		}},
+		{"", tests.ApiScenario{
+			Name:           "sign-in ignores the email's case",
+			Method:         http.MethodPost,
+			URL:            "/login",
+			Body:           strings.NewReader("email=Member%40Example.com&password=a-long-password"),
+			ExpectedStatus: http.StatusSeeOther,
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+				if loc := res.Header.Get("Location"); loc != "/" {
+					t.Errorf("Location = %q, want /", loc)
+				}
+			},
+		}},
 		{"", tests.ApiScenario{
 			Name:            "unknown setup link",
 			Method:          http.MethodGet,
@@ -194,6 +215,15 @@ func TestAccount(t *testing.T) {
 			ExpectedContent: []string{"Another account already uses admin@example.com"},
 		}},
 		{member, tests.ApiScenario{
+			Name:            "PocketBase's installer email",
+			Method:          http.MethodPost,
+			URL:             "/account",
+			Body:            strings.NewReader("email=__pbinstaller%40example.com&current=a-long-password"),
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{"__pbinstaller@example.com is reserved by PocketBase"},
+			AfterTestFunc:   expectSignIn(member, "a-long-password"),
+		}},
+		{member, tests.ApiScenario{
 			Name:   "new email and password keep this browser signed in",
 			Method: http.MethodPost,
 			URL:    "/account",
@@ -214,6 +244,61 @@ func TestAccount(t *testing.T) {
 	}
 
 	runAs(t, cases)
+}
+
+func TestRenameRevokesInvite(t *testing.T) {
+	headers := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	s := tests.ApiScenario{
+		Name:            "taking an invited email revokes its setup link",
+		Method:          http.MethodPost,
+		URL:             "/account",
+		Body:            strings.NewReader("email=bob%40example.com&current=a-long-password"),
+		Headers:         headers,
+		BeforeTestFunc:  signIn("member@example.com", headers),
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{"Saved"},
+		// Otherwise Bob's link would reset this account's password.
+		AfterTestFunc: expectCount("invites", 0),
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := usersApp(t)
+			if _, err := newInvite(app, "bob@example.com", "member"); err != nil {
+				t.Fatal(err)
+			}
+
+			return app
+		},
+	}
+
+	s.Test(t)
+}
+
+func TestFindUserIgnoresCase(t *testing.T) {
+	app := usersApp(t)
+	defer app.Cleanup()
+
+	// Made in the PocketBase admin, so not lowercased like the dashboard's own accounts.
+	col, err := app.FindCollectionByNameOrId("members")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := core.NewRecord(col)
+	rec.SetEmail("Mixed@Example.com")
+	rec.SetPassword("a-long-password")
+
+	if err := app.Save(rec); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, email := range []string{"mixed@example.com", "MIXED@EXAMPLE.COM", "ADMIN@example.com"} {
+		if findUser(app, email) == nil {
+			t.Errorf("findUser(%q) = nil", email)
+		}
+	}
+
+	if findUser(app, "__PBInstaller@example.com") != nil {
+		t.Error("findUser found PocketBase's installer email")
+	}
 }
 
 // asCase is an API scenario sent with the session cookie of the account with
@@ -275,7 +360,7 @@ func TestSetupLinks(t *testing.T) {
 		t.Error("a replaced link still works")
 	}
 
-	user, err := acceptInvite(app, findInvite(app, token), "first-password")
+	user, err := acceptInvite(app, token, "first-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,15 +370,19 @@ func TestSetupLinks(t *testing.T) {
 		t.Errorf("invite: account in %q, password set %v, link reusable %v", user.Collection().Name, set, reusable)
 	}
 
+	if _, err := acceptInvite(app, token, "used-again"); !errors.Is(err, errNoInvite) {
+		t.Errorf("used link: err %v, want errNoInvite", err)
+	}
+
 	token, _ = newInvite(app, "new@example.com", "member")
-	again, err := acceptInvite(app, findInvite(app, token), "second-password")
+	again, err := acceptInvite(app, token, "second-password")
 	if err != nil || again.Id != user.Id || !again.ValidatePassword("second-password") {
 		t.Errorf("reset: err %v, same account %v", err, again != nil && again.Id == user.Id)
 	}
 
 	// The admin account appeared after a member link was made for its email.
 	token, _ = newInvite(app, "admin@example.com", "member")
-	if _, err := acceptInvite(app, findInvite(app, token), "taken-over"); !errors.Is(err, errRoleChanged) {
+	if _, err := acceptInvite(app, token, "taken-over"); !errors.Is(err, errRoleChanged) {
 		t.Errorf("member link for an admin: err %v, want errRoleChanged", err)
 	}
 
@@ -302,5 +391,66 @@ func TestSetupLinks(t *testing.T) {
 
 	if err := app.Save(inv); err != nil || findInvite(app, token) != nil {
 		t.Errorf("expired link still works (save err %v)", err)
+	}
+}
+
+func TestLogoutEndsEverySession(t *testing.T) {
+	headers := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	s := tests.ApiScenario{
+		Name:           "signing out voids the session token, not just this browser's cookie",
+		Method:         http.MethodPost,
+		URL:            "/logout",
+		Headers:        headers,
+		BeforeTestFunc: signIn("member@example.com", headers),
+		ExpectedStatus: http.StatusSeeOther,
+		TestAppFactory: usersApp,
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			// A copy of the cookie, say on another device, would send this same token.
+			token := strings.TrimPrefix(headers["Cookie"], sessionCookie+"=")
+			if _, err := app.FindAuthRecordByToken(token, core.TokenTypeAuth); err == nil {
+				t.Error("the old session token still works")
+			}
+
+			c := res.Header.Get("Set-Cookie")
+			if !strings.Contains(c, "Max-Age=0") || !strings.Contains(c, "SameSite=Lax") {
+				t.Errorf("Set-Cookie = %q, want the cookie cleared with SameSite=Lax", c)
+			}
+		},
+	}
+
+	s.Test(t)
+}
+
+func TestCleanupDropsOldInvites(t *testing.T) {
+	app := usersApp(t)
+	defer app.Cleanup()
+
+	for _, c := range []struct {
+		email string
+		age   time.Duration
+	}{
+		{"old@example.com", 40 * 24 * time.Hour},
+		{"recent@example.com", 24 * time.Hour},
+	} {
+		token, err := newInvite(app, c.email, "member")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		inv := findInvite(app, token)
+		inv.Set("expires", time.Now().Add(-c.age))
+
+		if err := app.Save(inv); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cleanup(app)
+
+	// Retention is 30 days: only the link that expired 40 days ago goes.
+	expectCount("invites", 2)(t, app, nil)
+
+	if _, err := app.FindFirstRecordByData("invites", "email", "old@example.com"); err == nil {
+		t.Error("the link that expired 40 days ago is still there")
 	}
 }

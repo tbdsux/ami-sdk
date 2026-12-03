@@ -356,6 +356,17 @@ func TestSetup(t *testing.T) {
 	}
 }
 
+func TestSetupIsAllOrNothing(t *testing.T) {
+	app := newTestApp(t)
+	defer app.Cleanup()
+
+	// PocketBase refuses an app name over 255 characters, after the admin would be saved.
+	_, err := createAdmin(app, "admin@example.com", "a-long-password", strings.Repeat("x", 300), defaultSettings)
+	if err == nil || !needsSetup(app) {
+		t.Errorf("err %v, setup still needed %v; want an error and setup still open", err, needsSetup(app))
+	}
+}
+
 func TestLoadSettingsKeepsTimeoutsPositive(t *testing.T) {
 	app := newTestApp(t)
 	defer app.Cleanup()

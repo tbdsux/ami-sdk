@@ -16,7 +16,7 @@ On first start the server prints a setup link and tries to open it. The link wor
 - **Fall back when a provider fails:** try the next provider in the routing order. On by default.
 - **Timeout:** for search, scrape and answer. Default 120 s.
 - **Long timeout:** for crawl and research. Default 600 s. Slower jobs return a resume ID instead of failing.
-- **Keep request logs for:** default 30 days. Old logs are deleted every night at 03:00.
+- **Keep request logs for:** default 30 days. Old logs are deleted every night at 03:00, along with setup links that expired more than that many days ago.
 
 Then, in the dashboard:
 
@@ -26,7 +26,7 @@ Then, in the dashboard:
 4. **Playground:** try a request without writing code.
 5. **Users** (admins only): create a setup link for each person and send it to them yourself; they pick their own password. A link works once and lasts 7 days. Use **Reset password** to make one for a forgotten password.
 
-Everyone changes their own email and password on the **Account** page: click your email at the bottom of the sidebar.
+Everyone changes their own email and password on the **Account** page: click your email at the bottom of the sidebar. **Sign out** signs you out on every device, and an admin also out of the PocketBase admin at `/_/`.
 
 There are two roles. Members can do steps 1 to 4. Admins can also manage users and settings, and open the PocketBase admin at `/_/` with the same login. Use the PocketBase admin for backups and rate limits. Setup turns on PocketBase's rate limiter, with a limit of 5 dashboard sign-ins a minute per IP.
 

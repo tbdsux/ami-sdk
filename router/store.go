@@ -229,19 +229,22 @@ func moveRoute(app core.App, id string, dir int) (capability string, err error) 
 	return capability, err
 }
 
-// cleanupRequests deletes request logs older than the retention setting.
-func cleanupRequests(app core.App) {
+// cleanup deletes request logs older than the retention setting, and setup
+// links that expired that long ago.
+func cleanup(app core.App) {
 	s, _ := loadSettings(app)
 	if s.RetentionDays <= 0 {
 		return
 	}
 
 	cutoff := time.Now().UTC().AddDate(0, 0, -s.RetentionDays).Format("2006-01-02 15:04:05.000Z")
-	_, err := app.DB().
-		NewQuery("DELETE FROM requests WHERE created < {:cutoff}").
-		Bind(dbx.Params{"cutoff": cutoff}).
-		Execute()
-	if err != nil {
-		app.Logger().Warn("ami: clean up request logs", "error", err)
+	for _, q := range []string{
+		"DELETE FROM requests WHERE created < {:cutoff}",
+		"DELETE FROM invites WHERE expires < {:cutoff}",
+	} {
+		_, err := app.DB().NewQuery(q).Bind(dbx.Params{"cutoff": cutoff}).Execute()
+		if err != nil {
+			app.Logger().Warn("ami: clean up old records", "query", q, "error", err)
+		}
 	}
 }
