@@ -172,6 +172,41 @@ func setSessionCookie(e *core.RequestEvent, token string, maxAge int) {
 	})
 }
 
+// dashboardCSP is the Content-Security-Policy of the dashboard pages. The
+// inline theme script and onclick handlers need 'unsafe-inline', htmx runs
+// hx-on attributes with eval, and Tailwind's browser build injects its styles.
+const dashboardCSP = "default-src 'self'; " +
+	"script-src https://cdn.jsdelivr.net 'unsafe-inline' 'unsafe-eval'; " +
+	"style-src https://cdn.jsdelivr.net 'unsafe-inline'; " +
+	"font-src https://cdn.jsdelivr.net; " +
+	"img-src 'self'; " +
+	"connect-src 'self'; " +
+	"object-src 'none'; " +
+	"base-uri 'none'; " +
+	"form-action 'self'; " +
+	"frame-ancestors 'none'"
+
+// withCSP sends dashboardCSP. Only the pages get it: /v1 serves JSON, and
+// PocketBase's admin at /_/ needs its own policy.
+func withCSP(e *core.RequestEvent) error {
+	e.Response.Header().Set("Content-Security-Policy", dashboardCSP)
+	return e.Next()
+}
+
+// sameOrigin is the stdlib check that a browser request came from the dashboard's own pages.
+var sameOrigin = http.NewCrossOriginProtection()
+
+// requireSameOrigin refuses cross-origin posts to the dashboard. SameSite=Lax
+// alone still lets a sibling subdomain, or another port on localhost, post
+// with the session cookie.
+func requireSameOrigin(e *core.RequestEvent) error {
+	if err := sameOrigin.Check(e.Request); err != nil {
+		return e.ForbiddenError("cross-origin request refused", err)
+	}
+
+	return e.Next()
+}
+
 // logout signs the user out on every device. A new token key voids every
 // token issued for the account, so a copied cookie stops working too.
 func logout(e *core.RequestEvent) error {

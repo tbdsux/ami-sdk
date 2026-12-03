@@ -185,6 +185,23 @@ func TestAPI(t *testing.T) {
 			ExpectedContent: []string{`"search":["tavily","serper"]`, `"research":["tavily"]`},
 		},
 		{
+			Name:            "dashboard refuses a cross-site post",
+			Method:          http.MethodPost,
+			URL:             "/login",
+			Headers:         map[string]string{"Sec-Fetch-Site": "cross-site"},
+			ExpectedStatus:  http.StatusForbidden,
+			ExpectedContent: []string{"Cross-origin request refused"},
+		},
+		{
+			Name:            "API takes a cross-site call",
+			Method:          http.MethodPost,
+			URL:             "/v1/search",
+			Body:            strings.NewReader(`{"query":"go"}`),
+			Headers:         map[string]string{"Authorization": "Bearer " + testKey, "Sec-Fetch-Site": "cross-site"},
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{`"provider":"serper"`},
+		},
+		{
 			Name:           "dashboard sends a fresh install to setup",
 			Method:         http.MethodGet,
 			URL:            "/providers",
@@ -378,5 +395,38 @@ func TestLoadSettingsKeepsTimeoutsPositive(t *testing.T) {
 	got, _ := loadSettings(app)
 	if got.Timeout != defaultSettings.Timeout || got.LongTimeout != defaultSettings.LongTimeout {
 		t.Errorf("timeouts %d and %d, want the defaults", got.Timeout, got.LongTimeout)
+	}
+}
+
+func TestCSP(t *testing.T) {
+	cases := []struct {
+		url, auth, content, want string
+	}{
+		{"/setup", "", "Set up your router", dashboardCSP},
+		{"/v1/providers", "Bearer " + testKey, `"search":`, ""},
+	}
+
+	for _, c := range cases {
+		s := tests.ApiScenario{
+			Name:            "Content-Security-Policy on " + c.url,
+			Method:          http.MethodGet,
+			URL:             c.url,
+			Headers:         map[string]string{"Authorization": c.auth},
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{c.content},
+			TestAppFactory: func(t testing.TB) *tests.TestApp {
+				app := newTestApp(t)
+				seed(t, app)
+
+				return app
+			},
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+				if got := res.Header.Get("Content-Security-Policy"); got != c.want {
+					t.Errorf("Content-Security-Policy = %q, want %q", got, c.want)
+				}
+			},
+		}
+
+		s.Test(t)
 	}
 }

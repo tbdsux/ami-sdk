@@ -9,14 +9,22 @@
     document.documentElement.classList.toggle("dark",
       (localStorage.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
   </script>
-  {{/* shortcut: the fonts, Basecoat (shadcn/ui for plain HTML), Tailwind's browser build and htmx load from a CDN, so there's no build step; vendor them with the Tailwind CLI for offline installs. */}}
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass@5/index.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass-mono@5/index.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/basecoat.cdn.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/js/basecoat.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/js/select.min.js" defer></script>
+  {{/* shortcut: the fonts, Basecoat (shadcn/ui for plain HTML), Tailwind's browser build and htmx load from jsDelivr, so there's no build step. Each is pinned to an exact file whose SRI hash comes from jsDelivr's metadata API (data.jsdelivr.com/v1/packages/npm/<pkg>@<version>?structure=flat), so a changed file is refused; a version bump needs its new hash. Vendor them with the Tailwind CLI for offline installs, then drop jsDelivr from dashboardCSP in dash.go. */}}
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass@5.3.0/index.css"
+    integrity="sha256-luXDdwRDCqML6tpo7RnJdj/mtaYeEcqA+jd3hfSIYTo=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/overpass-mono@5.3.0/index.css"
+    integrity="sha256-fbIqzRjzc3SWhohI39h26rGwfgwhYmYm2MmqDuLHY08=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/basecoat.cdn.min.css"
+    integrity="sha256-8UmwtqQ1ext/2L5Mr+ERbXu5J5UZXmzVKdefaobLjZ0=" crossorigin="anonymous">
+  {{/* The package ships no minified file; jsDelivr's on-the-fly .min.js has no published hash to pin. */}}
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js"
+    integrity="sha256-LQdTYZ03u0RSdhuHT/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"
+    integrity="sha256-4gndpcgjVHnzFm3vx3UOHbzVpcGAi3eS/C5nM3aPtEc=" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/js/basecoat.min.js"
+    integrity="sha256-k/oBK6oJ+kmgbUEdo87SF2oSHkWul3lV7PgsW9PralA=" crossorigin="anonymous" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.3.0/dist/js/select.min.js"
+    integrity="sha256-JuX9xzAwgXQpHi5xWhlRLkZt+JgKfjx9FSlbc5SewhA=" crossorigin="anonymous" defer></script>
   <style type="text/tailwindcss">
     /* Basecoat's dark theme follows the dark class on <html>, so Tailwind's dark: variant must too. */
     @custom-variant dark (&:where(.dark, .dark *));
