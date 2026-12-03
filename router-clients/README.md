@@ -1,6 +1,6 @@
 # AMI Router clients
 
-Clients for the [AMI Router](../router/README.md)'s HTTP API in Go, Python, JavaScript and Rust. Each one is small and has the same shape:
+Clients for the [AMI Router](../router/README.md)'s HTTP API in Go, Python, TypeScript and Rust. Each one is small and has the same shape:
 
 - **One method per endpoint:** search, scrape, crawl, answer, research, plus streamed answer and research, and providers.
 - **`provider` and `raw`** work on every call, as in the API.
@@ -12,7 +12,7 @@ Clients for the [AMI Router](../router/README.md)'s HTTP API in Go, Python, Java
 |---|---|---|
 | Go | [`go/amirouter`](go/amirouter) | none (part of this module) |
 | Python 3.9+ | [`python`](python) | none |
-| JavaScript (Node 18+, Deno, Bun, browsers) | [`javascript`](javascript) | none |
+| TypeScript and JavaScript (Node 18+, Deno, Bun, browsers) | [`typescript`](typescript) | none at runtime |
 | Rust | [`rust`](rust) | `ureq`, `serde`, `serde_json` |
 
 ## Go
@@ -81,19 +81,29 @@ for chunk in router.answer_stream("what is htmx?"):
 
 Replies are the router's JSON as dicts, and the router leaves out empty fields, so read them with `.get`. `Client(..., timeout=30)` limits each socket read, in seconds; by default it waits as long as the router does.
 
-## JavaScript
+## TypeScript
 
-It isn't on npm yet: copy `javascript/index.js` into your project, or install it from a checkout with `npm install ./router-clients/javascript`.
+It isn't on npm yet. Build it in a checkout, then install the folder from your project:
 
-```js
-import { Client, PendingError, RouterError } from "ami-router";
+```bash
+cd router-clients/typescript && npm ci && npm run build
+```
+
+```bash
+npm install /path/to/ami-sdk/router-clients/typescript
+```
+
+The package is ESM with its own type declarations, built by [tsdown](https://tsdown.dev). Reply, chunk and option types are exported, such as `SearchReply`, `Chunk` and `Options`.
+
+```ts
+import { Client, PendingError, type AnswerReply } from "ami-router";
 
 const router = new Client({ apiKey: "ami_...", baseURL: "http://127.0.0.1:8090" });
 
 let res = await router.search("go generics", { limit: 5 });
 res = await router.search("go generics", { provider: "exa", raw: true });
 
-let report;
+let report: AnswerReply;
 try {
   report = await router.research("state of WebAssembly");
 } catch (e) {
@@ -150,7 +160,7 @@ cd router-clients/python && python3 -m unittest
 ```
 
 ```bash
-cd router-clients/javascript && npm test
+cd router-clients/typescript && npm ci && npm test
 ```
 
 ```bash

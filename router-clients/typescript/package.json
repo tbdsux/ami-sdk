@@ -1,0 +1,27 @@
+{
+  "name": "ami-router",
+  "version": "0.1.0",
+  "description": "Client for the AMI Router's HTTP API",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "tsc && node --test",
+    "prepack": "tsdown"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsdown": "^0.23.8",
+    "typescript": "^7.0.2"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  }
+}

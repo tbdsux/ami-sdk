@@ -60,7 +60,7 @@ Put the router behind a reverse proxy that handles TLS, such as Caddy or nginx, 
 
 Every endpoint takes a JSON body and an `Authorization: Bearer <key>` header.
 
-There are clients for Go, Python, JavaScript and Rust in [`router-clients/`](../router-clients/README.md).
+There are clients for Go, Python, TypeScript and Rust in [`router-clients/`](../router-clients/README.md).
 
 ```bash
 curl http://127.0.0.1:8090/v1/search \

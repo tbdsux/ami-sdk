@@ -55,7 +55,8 @@ jobs:
         run: go test -race ./...
 
   # The router's other clients. The Go client is in the root module, so the test job covers it.
-  # These use the runner's own Python, Node and Rust.
+  # Python and Rust are the runner's own. The TypeScript tests run straight from .ts files,
+  # which needs Node 22.18 or later.
   router-clients:
     runs-on: ubuntu-latest
     steps:
@@ -65,9 +66,18 @@ jobs:
         working-directory: router-clients/python
         run: python3 -m unittest -v
 
-      - name: javascript
-        working-directory: router-clients/javascript
-        run: npm test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: router-clients/typescript/package-lock.json
+
+      - name: typescript
+        working-directory: router-clients/typescript
+        run: |
+          npm ci
+          npm test
+          npm run build
 
       - name: rust
         working-directory: router-clients/rust

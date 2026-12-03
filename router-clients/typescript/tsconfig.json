@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "lib": ["es2022", "dom"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    // Node runs the tests straight from the .ts files, so only syntax it can strip.
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    // Public types must be explicit, so tsdown can emit the .d.ts with oxc.
+    "declaration": true,
+    "isolatedDeclarations": true
+  },
+  "include": ["src"]
+}

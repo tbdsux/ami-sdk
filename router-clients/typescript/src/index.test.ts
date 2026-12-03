@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { Client, PendingError, RouterError } from "./index.js";
+import { Client, PendingError, RouterError } from "./index.ts";
 
 // path -> [status, content type, body], the way the real router answers.
-const replies = {
+const replies: Record<string, [number, string, string]> = {
   "/v1/search": [200, "application/json", '{"provider":"serper","results":[{"title":"Go","url":"https://go.dev"}]}'],
   "/v1/research": [202, "application/json", '{"provider":"exa","pending":true,"id":"job1"}'],
   "/v1/scrape": [502, "application/json", '{"attempts":[{"provider":"firecrawl","error":"down"}],"error":"down"}'],
@@ -17,28 +18,28 @@ const replies = {
   ],
 };
 
-let server;
-let router;
-let last; // the last request body
+let server: Server;
+let router: Client;
+let last: Record<string, unknown>; // the last request body
 
 before(async () => {
   server = createServer(async (req, res) => {
     let body = "";
     for await (const part of req) body += part;
     last = JSON.parse(body);
-    const [status, type, reply] =
-      req.headers.authorization === "Bearer k" ? replies[req.url] : [401, "application/json", '{"error":"invalid API key"}'];
+    const ok = req.headers.authorization === "Bearer k";
+    const [status, type, reply] = ok ? replies[req.url ?? ""] : [401, "application/json", '{"error":"invalid API key"}'];
     res.writeHead(status, { "Content-Type": type }).end(reply);
   });
-  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-  router = new Client({ apiKey: "k", baseURL: `http://127.0.0.1:${server.address().port}` });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  router = new Client({ apiKey: "k", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
 });
 
 after(() => server.close());
 
 test("search", async () => {
   const res = await router.search("go", { limit: 3, provider: "serper" });
-  assert.equal(res.results[0].url, "https://go.dev");
+  assert.equal(res.results?.[0]?.url, "https://go.dev");
   assert.deepEqual(last, { query: "go", limit: 3, provider: "serper" });
 });
 
@@ -47,18 +48,21 @@ test("pending job", async () => {
 });
 
 test("every provider failed", async () => {
-  await assert.rejects(router.scrape("https://go.dev"), (e) => e instanceof RouterError && e.status === 502 && e.body.attempts.length === 1);
+  await assert.rejects(
+    router.scrape("https://go.dev"),
+    (e) => e instanceof RouterError && e.status === 502 && e.body.attempts?.length === 1,
+  );
 });
 
 test("wrong key", async () => {
   const bad = new Client({ apiKey: "nope", baseURL: router.baseURL });
-  await assert.rejects(bad.search("go"), (e) => e.status === 401);
+  await assert.rejects(bad.search("go"), (e) => e instanceof RouterError && e.status === 401);
 });
 
 test("stream fails partway", async () => {
   let text = "";
   await assert.rejects(async () => {
-    for await (const chunk of router.answerStream("go")) text += chunk.text;
+    for await (const chunk of router.answerStream("go")) text += chunk.text ?? "";
   }, /ami router: exa: connection reset/);
   assert.equal(text, "Go was made at Google");
   assert.equal(last.stream, true);
