@@ -17,6 +17,18 @@ REPLIES = {
         'data: {"provider":"exa","text":"made at Google"}\n\n'
         'event: done\ndata: {"provider":"exa","error":"exa: connection reset"}\n\n',
     ),
+    # Other cases, reached with a base_url that adds the prefix.
+    "/ok/v1/answer": (200, "text/event-stream", 'data: {"text":"Go"}\n\nevent: done\ndata: {"provider":"exa"}'),
+    "/cut/v1/answer": (200, "text/event-stream", 'data: {"text":"Go was "}\n\n'),
+    "/null/v1/search": (502, "application/json", "null"),
+    "/html/v1/search": (200, "text/html", "<html>proxy login</html>"),
+    # One chunk's JSON split over two data lines, as the SSE spec allows.
+    "/multi/v1/answer": (
+        200,
+        "text/event-stream",
+        'data: {"provider":"exa",\ndata: "text":"Go"}\n\nevent: done\ndata: {"provider":"exa"}\n\n',
+    ),
+    "/empty/v1/search": (200, "application/json", ""),
 }
 
 
@@ -49,6 +61,7 @@ class ClientTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+        cls.server.server_close()
 
     def test_search(self):
         res = Client("k", self.url).search("go", 3, provider="serper")
@@ -79,6 +92,28 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(text, "Go was made at Google")
         self.assertEqual(str(ctx.exception), "ami router: exa: connection reset")
         self.assertTrue(FakeRouter.last["stream"])
+
+    def test_stream_ends_cleanly(self):
+        chunks = [c["text"] for c in Client("k", self.url + "/ok/").answer_stream("go")]
+        self.assertEqual(chunks, ["Go"])
+
+    def test_stream_cut_off(self):
+        with self.assertRaisesRegex(RouterError, "stream ended before the done event"):
+            list(Client("k", self.url + "/cut").answer_stream("go"))
+
+    def test_error_replies_that_arent_objects(self):
+        for prefix, status in (("/null", 502), ("/html", 200)):
+            with self.assertRaises(RouterError) as ctx:
+                Client("k", self.url + prefix).search("go")
+            self.assertEqual(ctx.exception.status, status)
+
+    def test_data_split_over_lines(self):
+        chunks = [c["text"] for c in Client("k", self.url + "/multi").answer_stream("go")]
+        self.assertEqual(chunks, ["Go"])
+
+    def test_empty_reply(self):
+        with self.assertRaisesRegex(RouterError, "empty reply"):
+            Client("k", self.url + "/empty").search("go")
 
 
 if __name__ == "__main__":

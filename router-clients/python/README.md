@@ -42,14 +42,14 @@ Replies are the router's JSON as dicts; the [router's README](https://github.com
 |---|---|---|
 | `search(query, limit=0)` | `POST /v1/search` | `results` |
 | `scrape(url)` | `POST /v1/scrape` | `page` |
-| `crawl(url, limit=0, resume_id="")` | `POST /v1/crawl` | `pages`, `id` |
+| `crawl(url="", limit=0, *, resume_id="")` | `POST /v1/crawl` | `pages`, `id` |
 | `answer(query)` | `POST /v1/answer` | `content`, `citations` |
-| `research(query, resume_id="")` | `POST /v1/research` | `content`, `citations`, `id` |
+| `research(query="", *, resume_id="")` | `POST /v1/research` | `content`, `citations`, `id` |
 | `answer_stream(query)` | `POST /v1/answer`, streamed | yields chunks: `text`, `citations` |
-| `research_stream(query, resume_id="")` | `POST /v1/research`, streamed | yields chunks: `text`, `citations`, `id` |
+| `research_stream(query="", *, resume_id="")` | `POST /v1/research`, streamed | yields chunks: `text`, `citations`, `id` |
 | `providers()` | `GET /v1/providers` | the routing order for each endpoint |
 
-Every method but `providers` also takes `provider=` and `raw=`. Every reply has `provider`, the one that served the call, and `attempts`, the ones that failed first.
+Every method but `providers` also takes the keyword arguments `provider=` and `raw=`. Every reply has `provider`, the one that served the call, and `attempts`, the ones that failed first.
 
 `Client(..., timeout=30)` limits each socket read, in seconds. By default it waits as long as the router does, which for crawl and research is the router's long timeout (600 s unless changed).
 
@@ -65,7 +65,7 @@ Every method but `providers` also takes `provider=` and `raw=`. Every reply has 
       report = router.research(resume_id=e.id, provider=e.provider)
   ```
 
-- **A stream that fails partway** raises `RouterError` with status 200, after the chunks that arrived.
+- **A stream that fails partway,** or is cut off before the router finishes it, raises `RouterError` with status 200, after the chunks that arrived.
 
 ## Develop
 

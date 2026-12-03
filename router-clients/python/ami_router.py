@@ -87,42 +87,39 @@ class Client:
     def providers(self):
         """GET /v1/providers: the routing order for each endpoint."""
         with self._open("GET", "/v1/providers") as resp:
-            return json.load(resp)
+            return _check(_parse(resp.read()), resp.status)
 
     def _open(self, method, path, body=None):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Authorization", f"Bearer {self.api_key}")
-        req.add_header("Content-Type", "application/json")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
         try:
             return urllib.request.urlopen(req, timeout=self.timeout)
         except urllib.error.HTTPError as e:
-            raise RouterError(e.code, _parse(e.read())) from None
+            with e:  # closes the connection
+                raise RouterError(e.code, _parse(e.read())) from None
 
     def _post(self, endpoint, **body):
         with self._open("POST", f"/v1/{endpoint}", body) as resp:
-            return _check(json.load(resp))
+            return _check(_parse(resp.read()), resp.status)
 
     def _stream(self, endpoint, **body):
         with self._open("POST", f"/v1/{endpoint}", {**body, "stream": True}) as resp:
             # A job still pending before the first chunk comes back as plain JSON.
             if resp.headers.get_content_type() != "text/event-stream":
-                _check(json.load(resp))
+                _check(_parse(resp.read()), resp.status)
                 return
 
-            event = ""
-            for line in resp:
-                line = line.decode().rstrip("\r\n")
-                if line.startswith("event:"):
-                    event = line[6:].strip()
-                elif line.startswith("data:"):
-                    data = json.loads(line[5:])
-                    if event == "done":
-                        _check(data, 200)
-                        return
-                    yield data
-                elif not line:
-                    event = ""
+            for event, data in _events(resp):
+                if event == "done":
+                    _check(json.loads(data), 200)
+                    return
+                yield json.loads(data)
+
+            # The router ends every stream it finishes with the done event.
+            raise RouterError(resp.status, {"error": "stream ended before the done event"})
 
 
 def _check(body, status=200):
@@ -135,8 +132,30 @@ def _check(body, status=200):
 
 
 def _parse(raw):
-    """An error reply as a dict, even when a proxy in front sent HTML."""
+    """A reply as a dict, even when a proxy in front sent HTML or JSON that isn't an object."""
     try:
-        return json.loads(raw)
+        body = json.loads(raw)
     except ValueError:
-        return {"error": raw.decode(errors="replace")}
+        body = None
+    if isinstance(body, dict):
+        return body
+    # An empty body is an error too: {"error": ""} would pass _check as a reply.
+    return {"error": raw.decode(errors="replace") or "empty reply"}
+
+
+def _events(resp):
+    """Yields (event, data) for each server-sent event, data lines joined by newlines per the SSE spec."""
+    event, data = "", []
+    for line in resp:
+        line = line.decode().rstrip("\r\n")
+        if line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:"):
+            data.append(line[5:].removeprefix(" "))
+        elif not line:
+            if data:
+                yield event, "\n".join(data)
+            event, data = "", []
+    # Like the Go SDK's reader, a last event without its blank line still counts.
+    if data:
+        yield event, "\n".join(data)
