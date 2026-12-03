@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "Client for the AMI Router's HTTP API",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tbdsux/ami-sdk.git",
+    "directory": "router-clients/typescript"
+  },
   "type": "module",
   "files": [
     "dist"

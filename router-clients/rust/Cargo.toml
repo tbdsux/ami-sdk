@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 description = "Client for the AMI Router's HTTP API"
 license = "MIT"
+repository = "https://github.com/tbdsux/ami-sdk"
+readme = "README.md"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
