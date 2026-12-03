@@ -70,7 +70,13 @@
       {{with .Took}}<span class="text-sm font-normal text-muted-foreground">in {{.}}</span>{{end}}
     </h2>
   </header>
-  <section>
+  <section class="grid gap-4">
+    {{with .Curl}}
+    <div class="grid gap-2">
+      <h3 class="text-sm font-medium">Run it with curl</h3>
+      <pre class="code whitespace-pre-wrap">{{.}}</pre>
+    </div>
+    {{end}}
     <pre class="code max-h-[36rem] whitespace-pre-wrap">{{pretty .Res}}</pre>
   </section>
 </div>
