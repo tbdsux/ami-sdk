@@ -18,3 +18,7 @@
 # Router app data and binary
 /router/pb_data/
 /router/router
+
+# Router client build output
+/router-clients/rust/target/
+__pycache__/
