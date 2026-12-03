@@ -1,7 +1,7 @@
 {{define "routing"}}{{template "top" .}}
 <h1 class="page-title">Routing</h1>
 <p class="lead">Each request rides its endpoint's line and stops at the first provider that's on.
-  {{if .Fallback}}If that provider fails, the request moves on to the next stop.{{else}}Fallback is off in <a href="/settings" class="underline underline-offset-4">Settings</a>, so only the first stop is tried.{{end}}
+  {{if .Fallback}}If that provider fails, the request moves on to the next stop.{{else}}Fallback is off{{if .Admin}} in <a href="/settings" class="underline underline-offset-4">Settings</a>{{end}}, so only the first stop is tried.{{end}}
   A request can pick one provider with <code>"provider": "exa"</code>.</p>
 <div class="mt-8 grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
   {{range .Cards}}{{template "route_card" .}}{{end}}

@@ -33,6 +33,10 @@
           {{template "reveal" (printf "%s %s" $p.Label .Label)}}
         </div>
         {{if $saved}}<p id="{{$p.Name}}-{{.Key}}-hint">Saved. Leave blank to keep it.</p>{{end}}
+        {{if and $saved .Optional}}
+        <label class="label gap-2 font-normal">
+          <input type="checkbox" class="input" name="remove_{{.Key}}">Remove the saved value</label>
+        {{end}}
         {{else}}
         <input type="text" id="{{$p.Name}}-{{.Key}}" name="{{.Key}}" value="{{index $p.Values .Key}}" class="bg-card"
           placeholder="{{.Placeholder}}">

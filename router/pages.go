@@ -138,7 +138,8 @@ func providersPage(e *core.RequestEvent) error {
 	return render(e, "providers", view{"Providers": append(configured, rest...)})
 }
 
-// saveProvider stores a provider's fields from its card. A blank secret keeps the saved one.
+// saveProvider stores a provider's fields from its card. A blank secret keeps
+// the saved one, unless it's optional and "Remove the saved value" is ticked.
 func saveProvider(e *core.RequestEvent) error {
 	def := providerByName[e.Request.PathValue("name")]
 	if def == nil {
@@ -159,8 +160,13 @@ func saveProvider(e *core.RequestEvent) error {
 	c := providerConf(rec)
 	var missing []string
 	for _, f := range def.Fields {
-		if v := strings.TrimSpace(e.Request.FormValue(f.Key)); v != "" || !f.Secret {
+		v := strings.TrimSpace(e.Request.FormValue(f.Key))
+
+		switch {
+		case v != "" || !f.Secret:
 			c[f.Key] = v
+		case f.Optional && e.Request.FormValue("remove_"+f.Key) != "":
+			delete(c, f.Key)
 		}
 
 		if !f.Optional && c[f.Key] == "" {
@@ -171,6 +177,12 @@ func saveProvider(e *core.RequestEvent) error {
 	if len(missing) > 0 {
 		v := newProviderView(def, findProvider(e.App, def.Name))
 		v.Err = "Missing: " + strings.Join(missing, ", ")
+		// Keep what was typed, except secrets, which are never sent back.
+		for _, f := range def.Fields {
+			if !f.Secret {
+				v.Values[f.Key] = c[f.Key]
+			}
+		}
 
 		return render(e, "provider_card", view{"P": v})
 	}
@@ -311,25 +323,37 @@ func toggleRoute(e *core.RequestEvent) error {
 	return renderRouteCard(e, r.GetString("capability"))
 }
 
+// playgroundKey is the key name the request log shows for playground runs.
+const playgroundKey = "playground"
+
 func keysPage(e *core.RequestEvent) error {
-	return renderKeys(e, "keys", "")
+	return renderKeys(e, "keys", view{})
 }
 
-// renderKeys renders the keys page or its list. created is a key just made,
-// shown this once because only its hash is stored.
-func renderKeys(e *core.RequestEvent, name, created string) error {
+// renderKeys renders the keys page or its list. data carries an error, or
+// as Created a key just made, shown this once because only its hash is stored.
+func renderKeys(e *core.RequestEvent, name string, data view) error {
 	keys, err := e.App.FindRecordsByFilter("api_keys", "", "-created", 0, 0)
 	if err != nil {
 		return err
 	}
 
-	return render(e, name, view{"Keys": keys, "Created": created, "BaseURL": serverURL(e)})
+	data["Keys"] = keys
+	data["BaseURL"] = serverURL(e)
+
+	return render(e, name, data)
 }
 
 func createKey(e *core.RequestEvent) error {
 	name := strings.TrimSpace(e.Request.FormValue("name"))
 	if name == "" {
 		name = "Untitled"
+	}
+
+	// The request log couldn't tell this key's calls from playground runs.
+	if strings.EqualFold(name, playgroundKey) {
+		msg := `"` + name + `" is reserved for playground runs. Pick another name.`
+		return renderKeys(e, "key_list", view{"Error": msg})
 	}
 
 	col, err := e.App.FindCollectionByNameOrId("api_keys")
@@ -347,7 +371,7 @@ func createKey(e *core.RequestEvent) error {
 		return err
 	}
 
-	return renderKeys(e, "key_list", key)
+	return renderKeys(e, "key_list", view{"Created": key})
 }
 
 func deleteKey(e *core.RequestEvent) error {
@@ -360,7 +384,7 @@ func deleteKey(e *core.RequestEvent) error {
 		return err
 	}
 
-	return renderKeys(e, "key_list", "")
+	return renderKeys(e, "key_list", view{})
 }
 
 func playgroundPage(e *core.RequestEvent) error {
@@ -384,7 +408,7 @@ func playgroundSubmit(e *core.RequestEvent) error {
 	s, _ := loadSettings(e.App)
 	extendDeadlines(e, s.timeoutFor(capability))
 	start := time.Now()
-	res, status := route(e.Request.Context(), e.App, s, apiCall{capability: capability, req: req, key: "playground"})
+	res, status := route(e.Request.Context(), e.App, s, apiCall{capability: capability, req: req, key: playgroundKey})
 
 	return render(e, "playground_result", view{
 		"Status": status,

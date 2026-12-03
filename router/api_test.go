@@ -398,6 +398,74 @@ func TestLoadSettingsKeepsTimeoutsPositive(t *testing.T) {
 	}
 }
 
+func TestProviderFormKeepsInput(t *testing.T) {
+	runAs(t, []asCase{
+		{"member@example.com", tests.ApiScenario{
+			Name:            "a missing field keeps what was typed in the others",
+			Method:          http.MethodPost,
+			URL:             "/providers/cloudflare",
+			Body:            strings.NewReader("account_id=acct-123&enabled=on"),
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{"Missing: API token", `value="acct-123"`},
+			AfterTestFunc:   expectCount("providers", 0),
+		}},
+	})
+}
+
+func TestRemoveOptionalSecret(t *testing.T) {
+	cases := []tests.ApiScenario{
+		{
+			Name:            "a saved optional secret can be removed",
+			Method:          http.MethodGet,
+			URL:             "/providers",
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{`name="remove_api_key"`, "Remove the saved value"},
+		},
+		{
+			Name:               "ticking remove deletes it",
+			Method:             http.MethodPost,
+			URL:                "/providers/jina",
+			Body:               strings.NewReader("api_key=&remove_api_key=on&enabled=on"),
+			ExpectedStatus:     http.StatusOK,
+			ExpectedContent:    []string{"Saved"},
+			NotExpectedContent: []string{`name="remove_api_key"`},
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+				if c := providerConf(findProvider(app, "jina")); c["api_key"] != "" {
+					t.Errorf("api_key = %q, want it removed", c["api_key"])
+				}
+			},
+		},
+	}
+
+	for _, s := range cases {
+		s.Headers = map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+		s.BeforeTestFunc = signIn("member@example.com", s.Headers)
+		// Jina's API key is optional, since it can scrape without one.
+		s.TestAppFactory = func(t testing.TB) *tests.TestApp {
+			app := usersApp(t)
+			seed(t, app, [2]string{"jina", ""})
+
+			return app
+		}
+
+		s.Test(t)
+	}
+}
+
+func TestPlaygroundKeyName(t *testing.T) {
+	runAs(t, []asCase{
+		{"member@example.com", tests.ApiScenario{
+			Name:            "no API key can take the name the log gives playground runs",
+			Method:          http.MethodPost,
+			URL:             "/keys",
+			Body:            strings.NewReader("name=+PlayGround+"),
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{"is reserved for playground runs"},
+			AfterTestFunc:   expectCount("api_keys", 0),
+		}},
+	})
+}
+
 func TestCSP(t *testing.T) {
 	cases := []struct {
 		url, auth, content, want string
