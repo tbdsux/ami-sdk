@@ -9,6 +9,7 @@ import (
 // superusers can reach them through /api; the dashboard and /v1 read them in-process.
 func init() {
 	m.Register(createCollections, dropCollections, "1764720000_router_collections.go")
+	m.Register(createUserCollections, dropUserCollections, "1764806400_router_users.go")
 }
 
 func createCollections(app core.App) error {
@@ -96,8 +97,44 @@ func createKeysAndLogs(app core.App) error {
 	return app.Save(settings)
 }
 
+// createUserCollections adds dashboard members and the setup links that let
+// new users in. Members get their own collection rather than PocketBase's
+// default "users", which anyone can sign up to through the API.
+func createUserCollections(app core.App) error {
+	members := core.NewAuthCollection("members")
+	// Members sign in only through the dashboard's rate-limited /login, not PocketBase's auth API.
+	members.PasswordAuth.Enabled = false
+	members.Fields.Add(&core.AutodateField{Name: "created", OnCreate: true})
+
+	if err := app.Save(members); err != nil {
+		return err
+	}
+
+	invites := core.NewBaseCollection("invites")
+	invites.Fields.Add(
+		&core.EmailField{Name: "email", Required: true},
+		&core.SelectField{Name: "role", Values: []string{"admin", "member"}, MaxSelect: 1, Required: true},
+		&core.TextField{Name: "hash", Required: true, Hidden: true},
+		&core.DateField{Name: "expires", Required: true},
+		&core.AutodateField{Name: "created", OnCreate: true},
+	)
+
+	invites.AddIndex("idx_invites_hash", true, "hash", "")
+
+	return app.Save(invites)
+}
+
+func dropUserCollections(app core.App) error {
+	return dropNamed(app, "invites", "members")
+}
+
 func dropCollections(app core.App) error {
-	for _, name := range []string{"router_settings", "requests", "api_keys", "routes", "providers"} {
+	return dropNamed(app, "router_settings", "requests", "api_keys", "routes", "providers")
+}
+
+// dropNamed deletes the named collections, skipping any that don't exist.
+func dropNamed(app core.App, names ...string) error {
+	for _, name := range names {
 		c, err := app.FindCollectionByNameOrId(name)
 		if err != nil {
 			continue

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,13 +26,24 @@ var navLinks = [][3]string{
 	{"/routing", "Routing", "route-01"},
 	{"/keys", "API keys", "key-01"},
 	{"/playground", "Playground", "test-tube-01"},
+}
+
+// adminLinks follow navLinks for admins only.
+var adminLinks = [][3]string{
+	{"/users", "Users", "user-multiple"},
 	{"/settings", "Settings", "settings-01"},
 }
 
 var tmpl = template.Must(template.New("").Funcs(template.FuncMap{
-	"links": func() [][3]string { return navLinks },
-	"inc":   func(i int) int { return i + 1 },
-	"when":  func(d types.DateTime) string { return d.Time().Local().Format("Jan 2 15:04:05") },
+	"links": func(admin bool) [][3]string {
+		if admin {
+			return append(slices.Clip(navLinks), adminLinks...)
+		}
+
+		return navLinks
+	},
+	"inc":  func(i int) int { return i + 1 },
+	"when": func(d types.DateTime) string { return d.Time().Local().Format("Jan 2 15:04:05") },
 	"pretty": func(v any) string {
 		b, _ := json.MarshalIndent(v, "", "  ")
 		return string(b)
@@ -43,7 +55,8 @@ const sessionCookie = "ami_session"
 // view is the data a template gets.
 type view map[string]any
 
-// render runs a template. Full pages get the app name for the layout.
+// render runs a template. Full pages get the app name and the signed-in
+// user's role for the layout.
 func render(e *core.RequestEvent, name string, data view) error {
 	if data == nil {
 		data = view{}
@@ -51,6 +64,11 @@ func render(e *core.RequestEvent, name string, data view) error {
 
 	data["AppName"] = e.App.Settings().Meta.AppName
 	data["Path"] = e.Request.URL.Path
+	data["Admin"] = e.Auth != nil && e.Auth.IsSuperuser()
+
+	if e.Auth != nil {
+		data["Account"] = e.Auth.Email()
+	}
 
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, name, data); err != nil {
@@ -71,42 +89,66 @@ func redirect(e *core.RequestEvent, url string) error {
 	return e.Redirect(http.StatusSeeOther, url)
 }
 
-// requireAdmin lets only a signed-in superuser through, and sends everyone
-// to setup until an admin exists.
-func requireAdmin(e *core.RequestEvent) error {
+// requireUser lets only a signed-in admin or member through, and sends
+// everyone to setup until an admin exists.
+func requireUser(e *core.RequestEvent) error {
 	if needsSetup(e.App) {
 		return redirect(e, "/setup")
 	}
 
-	admin := sessionAdmin(e)
-	if admin == nil {
+	user := sessionUser(e)
+	if user == nil {
 		return redirect(e, "/login")
 	}
 
-	e.Auth = admin
+	e.Auth = user
 
 	return e.Next()
 }
 
-// sessionAdmin returns the superuser whose token is in the session cookie, or nil.
-func sessionAdmin(e *core.RequestEvent) *core.Record {
+// requireSuperuser keeps members out of user management and the router settings.
+func requireSuperuser(e *core.RequestEvent) error {
+	if !e.Auth.IsSuperuser() {
+		return e.ForbiddenError("only admins can do this", nil)
+	}
+
+	return e.Next()
+}
+
+// sessionUser returns the admin or member whose token is in the session cookie,
+// or nil. Accounts in any other auth collection, like PocketBase's public
+// "users", never get in.
+func sessionUser(e *core.RequestEvent) *core.Record {
 	c, err := e.Request.Cookie(sessionCookie)
 	if err != nil {
 		return nil
 	}
 
 	rec, err := e.App.FindAuthRecordByToken(c.Value, core.TokenTypeAuth)
-	if err != nil || !rec.IsSuperuser() || rec.Email() == core.DefaultInstallerEmail {
+	if err != nil || rec.Email() == core.DefaultInstallerEmail {
+		return nil
+	}
+
+	if !rec.IsSuperuser() && rec.Collection().Name != "members" {
 		return nil
 	}
 
 	return rec
 }
 
-// startSession signs admin in with a cookie holding a PocketBase auth token.
+// startSession signs user in and opens the dashboard.
+func startSession(e *core.RequestEvent, user *core.Record) error {
+	if err := setSession(e, user); err != nil {
+		return err
+	}
+
+	return redirect(e, "/")
+}
+
+// setSession sets the cookie holding user's PocketBase auth token.
 // SameSite=Lax keeps other sites from posting to the dashboard with it.
-func startSession(e *core.RequestEvent, admin *core.Record) error {
-	token, err := admin.NewAuthToken()
+func setSession(e *core.RequestEvent, user *core.Record) error {
+	token, err := user.NewAuthToken()
 	if err != nil {
 		return err
 	}
@@ -115,13 +157,13 @@ func startSession(e *core.RequestEvent, admin *core.Record) error {
 		Name:     sessionCookie,
 		Value:    token,
 		Path:     "/",
-		MaxAge:   int(admin.Collection().AuthToken.Duration),
+		MaxAge:   int(user.Collection().AuthToken.Duration),
 		HttpOnly: true,
 		Secure:   isHTTPS(e),
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	return redirect(e, "/")
+	return nil
 }
 
 func logout(e *core.RequestEvent) error {
@@ -139,12 +181,12 @@ func loginPage(e *core.RequestEvent) error {
 
 func loginSubmit(e *core.RequestEvent) error {
 	email := strings.TrimSpace(e.Request.FormValue("email"))
-	admin, err := e.App.FindAuthRecordByEmail(core.CollectionNameSuperusers, email)
-	if err != nil || email == core.DefaultInstallerEmail || !admin.ValidatePassword(e.Request.FormValue("password")) {
+	user := findUser(e.App, email)
+	if user == nil || !user.ValidatePassword(e.Request.FormValue("password")) {
 		return render(e, "login", view{"Error": "Wrong email or password.", "Email": email})
 	}
 
-	return startSession(e, admin)
+	return startSession(e, user)
 }
 
 // installerToken reports whether token belongs to PocketBase's installer account.

@@ -48,9 +48,11 @@ func bindRoutes(r *router.Router[*core.RequestEvent]) {
 	r.GET("/login", loginPage)
 	r.POST("/login", loginSubmit)
 	r.POST("/logout", logout)
+	r.GET("/invite/{token}", invitePage)
+	r.POST("/invite/{token}", inviteSubmit)
 
 	d := r.Group("")
-	d.BindFunc(requireAdmin)
+	d.BindFunc(requireUser)
 	d.GET("/{$}", overviewPage)
 	d.GET("/providers", providersPage)
 	d.POST("/providers/{name}", saveProvider)
@@ -61,10 +63,19 @@ func bindRoutes(r *router.Router[*core.RequestEvent]) {
 	d.GET("/keys", keysPage)
 	d.POST("/keys", createKey)
 	d.DELETE("/keys/{id}", deleteKey)
-	d.GET("/settings", settingsPage)
-	d.POST("/settings", settingsSubmit)
 	d.GET("/playground", playgroundPage)
 	d.POST("/playground", playgroundSubmit)
+	d.GET("/account", accountPage)
+	d.POST("/account", accountSubmit)
+
+	admin := d.Group("")
+	admin.BindFunc(requireSuperuser)
+	admin.GET("/settings", settingsPage)
+	admin.POST("/settings", settingsSubmit)
+	admin.GET("/users", usersPage)
+	admin.POST("/users", createInvite)
+	admin.DELETE("/users/{role}/{id}", deleteUser)
+	admin.DELETE("/invites/{id}", deleteInvite)
 }
 
 // printSetupURL replaces PocketBase's installer. It prints, and opens, a

@@ -24,8 +24,11 @@ Then, in the dashboard:
 2. **Routing:** order the providers for each endpoint, or turn one off for a single endpoint (for example, TinyFish research costs $2 per run).
 3. **API keys:** create a key for each app. The key is shown once; only its SHA-256 hash is stored.
 4. **Playground:** try a request without writing code.
+5. **Users** (admins only): create a setup link for each person and send it to them yourself; they pick their own password. A link works once and lasts 7 days. Use **Reset password** to make one for a forgotten password.
 
-The PocketBase admin is at `/_/` and uses the same login. Use it for more admins, backups and rate limits. Setup turns on PocketBase's rate limiter, with a limit of 5 dashboard sign-ins a minute per IP.
+Everyone changes their own email and password on the **Account** page: click your email at the bottom of the sidebar.
+
+There are two roles. Members can do steps 1 to 4. Admins can also manage users and settings, and open the PocketBase admin at `/_/` with the same login. Use the PocketBase admin for backups and rate limits. Setup turns on PocketBase's rate limiter, with a limit of 5 dashboard sign-ins a minute per IP.
 
 To listen somewhere else, use `go run . serve --http 0.0.0.0:8090`, or `serve yourdomain.com` for automatic HTTPS.
 

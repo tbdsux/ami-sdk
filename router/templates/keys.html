@@ -17,13 +17,7 @@
   {{with .Created}}
   <div class="alert" role="status">
     <h2>Copy this key now. It won't be shown again.</h2>
-    <section class="w-full">
-      <div class="mt-1 flex w-full items-center gap-2">
-        <code class="flex-1 rounded-md border bg-muted/50 px-2.5 py-1.5 font-mono break-all text-foreground">{{.}}</code>
-        <button type="button" class="btn" data-variant="outline"
-          onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent); this.textContent = 'Copied'">Copy</button>
-      </div>
-    </section>
+    <section class="w-full">{{template "copy" .}}</section>
   </div>
   {{end}}
   {{if .Keys}}
