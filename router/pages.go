@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -414,5 +415,31 @@ func playgroundSubmit(e *core.RequestEvent) error {
 		"Status": status,
 		"Res":    res,
 		"Took":   time.Since(start).Round(time.Millisecond),
+		"Curl":   playgroundCurl(serverURL(e), capability, req),
 	})
+}
+
+// playgroundCurl is the curl command that sends req to the /v1 API, so a
+// playground run can be repeated from a shell.
+func playgroundCurl(baseURL, capability string, req apiRequest) string {
+	body := struct {
+		Query    string `json:"query,omitempty"`
+		URL      string `json:"url,omitempty"`
+		Limit    int    `json:"limit,omitempty"`
+		Provider string `json:"provider,omitempty"`
+	}{Limit: req.Limit, Provider: req.Provider}
+
+	if capability == "scrape" || capability == "crawl" {
+		body.URL = req.URL
+	} else {
+		body.Query = req.Query
+	}
+
+	b, _ := json.Marshal(body)
+
+	// The body sits in single quotes, where the shell only needs ' itself escaped.
+	return "curl " + baseURL + "/v1/" + capability + " \\\n" +
+		"  -H \"Authorization: Bearer $AMI_KEY\" \\\n" +
+		"  -H \"Content-Type: application/json\" \\\n" +
+		"  -d '" + strings.ReplaceAll(string(b), "'", `'\''`) + "'"
 }
