@@ -11,9 +11,9 @@ Clients for the [AMI Router](../router/README.md)'s HTTP API in Go, Python, Type
 | Language | Package | Dependencies |
 |---|---|---|
 | Go | [`amirouter`](go/amirouter/README.md), in this module | none |
-| Python 3.9+ | [`ami-router`](python/README.md) on PyPI | none |
-| TypeScript and JavaScript (Node 18+, Deno, Bun, browsers) | [`ami-router`](typescript/README.md) on npm | none at runtime |
-| Rust | [`ami-router`](rust/README.md) on crates.io | `ureq`, `serde`, `serde_json` |
+| Python 3.9+ | [`ami-router-client`](python/README.md) on PyPI | none |
+| TypeScript and JavaScript (Node 18+, Deno, Bun, browsers) | [`@tbdhdev/ami-router-client`](typescript/README.md) on npm | none at runtime |
+| Rust | [`ami-router-client`](rust/README.md) on crates.io | `ureq`, `serde`, `serde_json` |
 
 Each client's README covers installing, using and testing it. All of them are MIT licensed; the Python, TypeScript and Rust folders carry their own copy of the license, since each is published on its own.
 

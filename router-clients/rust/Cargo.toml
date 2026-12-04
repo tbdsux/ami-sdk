@@ -1,5 +1,5 @@
 [package]
-name = "ami-router"
+name = "ami-router-client"
 version = "0.1.0"
 edition = "2024"
 # Edition 2024's minimum, and the highest any dependency declares (ureq).

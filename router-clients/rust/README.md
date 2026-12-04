@@ -1,4 +1,4 @@
-# ami-router
+# ami-router-client
 
 Rust client for the [AMI Router](https://github.com/tbdsux/ami-sdk/tree/main/router#readme). The router puts one HTTP API in front of many web search, scrape and research providers: it tries them in the order you set, and falls back to the next one when a provider fails.
 
@@ -7,7 +7,7 @@ A blocking client built on `ureq` and `serde`. From async code, clone the client
 ## Install
 
 ```bash
-cargo add ami-router
+cargo add ami-router-client
 ```
 
 ## Use
@@ -15,7 +15,7 @@ cargo add ami-router
 Create an API key in the router's dashboard, then:
 
 ```rust
-use ami_router::{Client, Request};
+use ami_router_client::{Client, Request};
 
 let router = Client::new("http://127.0.0.1:8090", "ami_...");
 
@@ -54,7 +54,7 @@ Every method also reads `provider` and `raw`. Every `Response` has `provider`, t
 - **`Error::Pending`** means a crawl or research job outlasted the router's long timeout. The job keeps running at the provider, so collect it later instead of paying for a new one:
 
   ```rust
-  use ami_router::Error;
+  use ami_router_client::Error;
 
   let req = Request { query: "state of WebAssembly".into(), ..Default::default() };
   let report = match router.research(&req) {

@@ -1,7 +1,7 @@
 // Client for the AMI Router's HTTP API. No runtime dependencies: it needs a
 // global fetch (Node 18+, Deno, Bun, browsers).
 //
-//   import { Client } from "ami-router";
+//   import { Client } from "@tbdhdev/ami-router-client";
 //   const router = new Client({ apiKey: "ami_...", baseURL: "http://127.0.0.1:8090" });
 //   const { results } = await router.search("go generics", { limit: 5 });
 //
