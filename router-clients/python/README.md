@@ -69,10 +69,22 @@ Every method but `providers` also takes the keyword arguments `provider=` and `r
 
 ## Develop
 
-The tests run against a fake router:
+The project is managed with [uv](https://docs.astral.sh/uv/). The tests run against a fake router:
 
 ```bash
-python3 -m unittest
+uv run python -m unittest -v
+```
+
+Change the version with `uv version`, which updates `uv.lock` too:
+
+```bash
+uv version 0.2.0
+```
+
+Build the wheel and sdist into `dist/`:
+
+```bash
+uv build
 ```
 
 ## License
