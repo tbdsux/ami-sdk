@@ -1,0 +1,47 @@
+name: Release TypeScript client
+
+# Runs only for a TypeScript client tag, such as router-clients/typescript/v0.2.0. It checks the tag
+# against the version in package.json, runs the tests, then publishes to npm with trusted
+# publishing: npm trusts this workflow, so no token is stored here.
+on:
+  push:
+    tags:
+      - "router-clients/typescript/v*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    defaults:
+      run:
+        working-directory: router-clients/typescript
+    steps:
+      - uses: actions/checkout@v7
+
+      # Trusted publishing needs npm 11.5.1 or later, which the LTS release ships.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: router-clients/typescript/package-lock.json
+
+      - name: check the tag
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [ "$GITHUB_REF_NAME" = "router-clients/typescript/v$version" ] ||
+            { echo "::error::$GITHUB_REF_NAME doesn't match version $version"; exit 1; }
+
+      - name: test
+        run: |
+          npm ci
+          npm test
+
+      # prepack builds dist/, and publishConfig in package.json makes the scoped package public.
+      - name: publish
+        run: npm publish

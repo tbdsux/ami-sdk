@@ -1,0 +1,43 @@
+name: Release Rust client
+
+# Runs only for a Rust client tag, such as router-clients/rust/v0.2.0. It checks the tag against the
+# version in Cargo.toml, runs the tests, then publishes to crates.io with trusted publishing:
+# crates.io trusts this workflow, so no token is stored here.
+on:
+  push:
+    tags:
+      - "router-clients/rust/v*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    defaults:
+      run:
+        working-directory: router-clients/rust
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: check the tag
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          [ "$GITHUB_REF_NAME" = "router-clients/rust/v$version" ] ||
+            { echo "::error::$GITHUB_REF_NAME doesn't match version $version"; exit 1; }
+
+      - name: test
+        run: cargo test
+
+      # Trades this run's OIDC token for a short-lived crates.io token.
+      # No major tag like @v1 exists, so it's pinned to a release.
+      - uses: rust-lang/crates-io-auth-action@v1.0.6
+        id: auth
+
+      - name: publish
+        run: cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
