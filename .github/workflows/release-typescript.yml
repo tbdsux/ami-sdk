@@ -45,3 +45,29 @@ jobs:
       # prepack builds dist/, and publishConfig in package.json makes the scoped package public.
       - name: publish
         run: npm publish
+
+  # A job of its own, so npm ci's install scripts never hold a token that can write to the repo.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+    steps:
+      # --latest=false keeps the Latest badge on the SDK's release.
+      - name: create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG##*/v}
+          sed "s/VERSION/$version/g" > notes.md <<'EOF'
+          `@tbdhdev/ami-router-client` VERSION, the TypeScript and JavaScript client for the AMI Router's HTTP API.
+
+          ```bash
+          npm install @tbdhdev/ami-router-client@VERSION
+          ```
+
+          On npm: [@tbdhdev/ami-router-client VERSION](https://www.npmjs.com/package/@tbdhdev/ami-router-client/v/VERSION)
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "TypeScript router client v$version" --notes-file notes.md

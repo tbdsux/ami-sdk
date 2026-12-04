@@ -21,7 +21,7 @@ Each client's README covers installing, using and testing it. All of them are MI
 
 Bump the version in the package's manifest first. For Python, use `uv version <new version>`, which keeps `uv.lock` in step.
 
-Then push a tag for the client, such as `router-clients/python/v0.2.0`, and that client's release workflow publishes it: [`release-python.yml`](../.github/workflows/release-python.yml), [`release-typescript.yml`](../.github/workflows/release-typescript.yml) or [`release-rust.yml`](../.github/workflows/release-rust.yml). Each runs only for its own client's tags. It checks the tag against the manifest's version and runs the tests first. It uses each registry's trusted publishing, so no tokens are stored in GitHub:
+Then push a tag for the client, such as `router-clients/python/v0.2.0`, and that client's release workflow publishes it: [`release-python.yml`](../.github/workflows/release-python.yml), [`release-typescript.yml`](../.github/workflows/release-typescript.yml) or [`release-rust.yml`](../.github/workflows/release-rust.yml). Each runs only for its own client's tags. It checks the tag against the manifest's version and runs the tests first, and after publishing it creates the tag's GitHub Release. It uses each registry's trusted publishing, so no tokens are stored in GitHub:
 
 ```bash
 git tag router-clients/python/v0.2.0 && git push origin router-clients/python/v0.2.0
