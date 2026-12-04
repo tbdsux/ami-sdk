@@ -55,16 +55,22 @@ jobs:
         run: go test -race ./...
 
   # The router's other clients. The Go client is in the root module, so the test job covers it.
-  # Python and Rust are the runner's own. The TypeScript tests run straight from .ts files,
-  # which needs Node 22.18 or later.
+  # Python and Rust are the runner's own; uv runs the Python tests. The TypeScript tests run
+  # straight from .ts files, which needs Node 22.18 or later.
   router-clients:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
+      # A full version: setup-uv stopped publishing major tags like @v10 at v8.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false # no dependencies, so nothing to cache
+
+      # --locked fails if uv.lock is stale, as after a hand-edited version.
       - name: python
         working-directory: router-clients/python
-        run: python3 -m unittest -v
+        run: uv run --locked python -m unittest -v
 
       - uses: actions/setup-node@v7
         with:

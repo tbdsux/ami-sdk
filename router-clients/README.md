@@ -19,10 +19,10 @@ Each client's README covers installing, using and testing it. All of them are MI
 
 ## Publish
 
-Bump the version in the package's manifest first.
+Bump the version in the package's manifest first. For Python, use `uv version <new version>`, which keeps `uv.lock` in step.
 
 ```bash
-cd router-clients/python && python3 -m build && python3 -m twine upload dist/*
+cd router-clients/python && uv build --clear && uv publish
 ```
 
 ```bash
