@@ -10,12 +10,12 @@ Clients for the [AMI Router](../router/README.md)'s HTTP API in Go, Python, Type
 
 | Language | Package | Dependencies |
 |---|---|---|
-| Go | [`amirouter`](go/amirouter/README.md), in this module | none |
+| Go | [`amirouter`](go/amirouter/README.md), in its own module `github.com/tbdsux/ami-sdk/router-clients/go` | the SDK |
 | Python 3.9+ | [`ami-router-client`](python/README.md) on PyPI | none |
 | TypeScript and JavaScript (Node 18+, Deno, Bun, browsers) | [`@tbdhdev/ami-router-client`](typescript/README.md) on npm | none at runtime |
 | Rust | [`ami-router-client`](rust/README.md) on crates.io | `ureq`, `serde`, `serde_json` |
 
-Each client's README covers installing, using and testing it. All of them are MIT licensed; the Python, TypeScript and Rust folders carry their own copy of the license, since each is published on its own.
+Each client's README covers installing, using and testing it. All of them are MIT licensed; the Python, TypeScript and Rust folders carry their own copy of the license, since each is published on its own. The Go module needs no copy: Go adds the repository's root license to a nested module's download.
 
 ## Publish
 
@@ -33,4 +33,14 @@ cd router-clients/typescript && npm publish
 cd router-clients/rust && cargo publish
 ```
 
-The Go client is published by tagging the repository, like the rest of the SDK.
+The Go client is released with a `router-clients/go/` tag, apart from the SDK. Its `go.mod` builds against the SDK in this repository and requires `v0.0.0`, which users can't download, so first require a released SDK version. That version has to include `router-clients/go/go.mod`, or Go finds `amirouter` in both modules:
+
+```bash
+cd router-clients/go && go mod edit -require=github.com/tbdsux/ami-sdk@v0.1.0
+```
+
+An untagged SDK commit works too: `go list -m github.com/tbdsux/ami-sdk@<commit>`, run outside a module, prints its version. Commit and push the change, then tag:
+
+```bash
+git tag router-clients/go/v0.1.0 && git push origin router-clients/go/v0.1.0
+```

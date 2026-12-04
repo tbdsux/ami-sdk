@@ -67,10 +67,10 @@ Pass `*amirouter.Options` as any request's `Options`. Each reply's `Raw` is the 
 
 ## Develop
 
-The tests run against a fake router. From the repository root:
+The client is its own module, `github.com/tbdsux/ami-sdk/router-clients/go`, built against the SDK in this repository through the `replace` in its `go.mod`. The tests run against a fake router. From `router-clients/go`:
 
 ```bash
-go test ./router-clients/...
+go test ./...
 ```
 
 ## License
