@@ -1,4 +1,4 @@
-# ami-router
+# ami-router-client
 
 Python client for the [AMI Router](https://github.com/tbdsux/ami-sdk/tree/main/router#readme). The router puts one HTTP API in front of many web search, scrape and research providers: it tries them in the order you set, and falls back to the next one when a provider fails.
 
@@ -7,7 +7,7 @@ Standard library only. Python 3.9 or later.
 ## Install
 
 ```bash
-pip install ami-router
+pip install ami-router-client
 ```
 
 Or straight from GitHub:
@@ -21,7 +21,7 @@ pip install "git+https://github.com/tbdsux/ami-sdk#subdirectory=router-clients/p
 Create an API key in the router's dashboard, then:
 
 ```python
-from ami_router import Client, Pending, RouterError
+from ami_router_client import Client, Pending, RouterError
 
 router = Client("ami_...", base_url="http://127.0.0.1:8090")
 

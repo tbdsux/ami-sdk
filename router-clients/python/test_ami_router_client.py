@@ -3,7 +3,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from ami_router import Client, Pending, RouterError
+from ami_router_client import Client, Pending, RouterError
 
 # path -> (status, content type, body), the way the real router answers.
 REPLIES = {

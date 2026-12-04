@@ -1,14 +1,14 @@
 //! Client for the AMI Router's HTTP API.
 //!
 //! ```no_run
-//! use ami_router::{Client, Request};
+//! use ami_router_client::{Client, Request};
 //!
 //! let router = Client::new("http://127.0.0.1:8090", "ami_...");
 //! let res = router.search(&Request { query: "go generics".into(), limit: 5, ..Default::default() })?;
 //! for r in res.results {
 //!     println!("{} {}", r.title, r.url);
 //! }
-//! # Ok::<(), ami_router::Error>(())
+//! # Ok::<(), ami_router_client::Error>(())
 //! ```
 //!
 //! The client blocks; from async code, call it inside `spawn_blocking`.

@@ -1,4 +1,4 @@
-use ami_router::{Client, Error, Request};
+use ami_router_client::{Client, Error, Request};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

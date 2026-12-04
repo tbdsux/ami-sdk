@@ -1,4 +1,4 @@
-# ami-router
+# @tbdhdev/ami-router-client
 
 TypeScript and JavaScript client for the [AMI Router](https://github.com/tbdsux/ami-sdk/tree/main/router#readme). The router puts one HTTP API in front of many web search, scrape and research providers: it tries them in the order you set, and falls back to the next one when a provider fails.
 
@@ -7,7 +7,7 @@ No runtime dependencies. It runs wherever there's a global `fetch`: Node 18 or l
 ## Install
 
 ```bash
-npm install ami-router
+npm install @tbdhdev/ami-router-client
 ```
 
 ## Use
@@ -15,7 +15,7 @@ npm install ami-router
 Create an API key in the router's dashboard, then:
 
 ```ts
-import { Client } from "ami-router";
+import { Client } from "@tbdhdev/ami-router-client";
 
 const router = new Client({ apiKey: "ami_...", baseURL: "http://127.0.0.1:8090" });
 
@@ -51,7 +51,7 @@ Every options object also takes `provider`, `raw` and an `AbortSignal` as `signa
 - **`PendingError`**, a subclass, means a crawl or research job outlasted the router's long timeout. The job keeps running at the provider, so collect it later instead of paying for a new one:
 
   ```ts
-  import { PendingError, type AnswerReply } from "ami-router";
+  import { PendingError, type AnswerReply } from "@tbdhdev/ami-router-client";
 
   let report: AnswerReply;
   try {

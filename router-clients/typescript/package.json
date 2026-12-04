@@ -1,5 +1,5 @@
 {
-  "name": "ami-router",
+  "name": "@tbdhdev/ami-router-client",
   "version": "0.1.0",
   "description": "Client for the AMI Router's HTTP API",
   "license": "MIT",
@@ -9,6 +9,9 @@
     "directory": "router-clients/typescript"
   },
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist"
   ],

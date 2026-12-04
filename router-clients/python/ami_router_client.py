@@ -1,6 +1,6 @@
 """Client for the AMI Router's HTTP API. Standard library only.
 
-    from ami_router import Client
+    from ami_router_client import Client
 
     router = Client("ami_...", base_url="http://127.0.0.1:8090")
     res = router.search("go generics", limit=5)

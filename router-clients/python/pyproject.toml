@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ami-router"
+name = "ami-router-client"
 version = "0.1.0"
 description = "Client for the AMI Router's HTTP API"
 readme = "README.md"
@@ -15,4 +15,4 @@ requires-python = ">=3.9"
 Repository = "https://github.com/tbdsux/ami-sdk"
 
 [tool.setuptools]
-py-modules = ["ami_router"]
+py-modules = ["ami_router_client"]
