@@ -41,3 +41,29 @@ jobs:
         run: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  # A job of its own, so the crate's build scripts never hold a token that can write to the repo.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+    steps:
+      # --latest=false keeps the Latest badge on the SDK's release.
+      - name: create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG##*/v}
+          sed "s/VERSION/$version/g" > notes.md <<'EOF'
+          `ami-router-client` VERSION, the Rust client for the AMI Router's HTTP API.
+
+          ```bash
+          cargo add ami-router-client@VERSION
+          ```
+
+          On crates.io: [ami-router-client VERSION](https://crates.io/crates/ami-router-client/VERSION) · Docs: [docs.rs](https://docs.rs/ami-router-client/VERSION)
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "Rust router client v$version" --notes-file notes.md
