@@ -33,6 +33,14 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+      # The Go router client is its own module, so ./... above skips it. It has no dependencies
+      # beyond the SDK, which go.mod points at this checkout, so it shares this job's matrix.
+      - name: go router client
+        working-directory: router-clients/go
+        run: |
+          go vet ./...
+          go test -race ./...
+
   # The router is its own module (it depends on PocketBase), so ./... above skips it.
   # gofmt and the style lint above already cover its files.
   router:
@@ -54,7 +62,7 @@ jobs:
       - name: go test
         run: go test -race ./...
 
-  # The router's other clients. The Go client is in the root module, so the test job covers it.
+  # The router's other clients. The test job covers the Go client.
   # Python and Rust are the runner's own; uv runs the Python tests. The TypeScript tests run
   # straight from .ts files, which needs Node 22.18 or later.
   router-clients:
