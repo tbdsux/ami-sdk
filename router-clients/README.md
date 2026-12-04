@@ -33,14 +33,14 @@ cd router-clients/typescript && npm publish
 cd router-clients/rust && cargo publish
 ```
 
-The Go client is released with a `router-clients/go/` tag, apart from the SDK. Its `go.mod` builds against the SDK in this repository and requires `v0.0.0`, which users can't download, so first require a released SDK version. That version has to include `router-clients/go/go.mod`, or Go finds `amirouter` in both modules:
+The Go client is released with a `router-clients/go/` tag, apart from the SDK. Its `go.mod` builds against the SDK in this repository through a `replace`, which users ignore: they get the SDK version it requires. When the client needs a newer SDK, require a released SDK version first. Any SDK version from v0.1.0 on works, since earlier commits also contain `amirouter` and Go would find it in both modules:
 
 ```bash
-cd router-clients/go && go mod edit -require=github.com/tbdsux/ami-sdk@v0.1.0
+cd router-clients/go && go mod edit -require=github.com/tbdsux/ami-sdk@v0.2.0
 ```
 
 An untagged SDK commit works too: `go list -m github.com/tbdsux/ami-sdk@<commit>`, run outside a module, prints its version. Commit and push the change, then tag:
 
 ```bash
-git tag router-clients/go/v0.1.0 && git push origin router-clients/go/v0.1.0
+git tag router-clients/go/v0.2.0 && git push origin router-clients/go/v0.2.0
 ```
