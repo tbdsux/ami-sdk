@@ -1,0 +1,43 @@
+name: Release Python client
+
+# Runs only for a Python client tag, such as router-clients/python/v0.2.0. It checks the tag against
+# the version in pyproject.toml, runs the tests, then publishes to PyPI with trusted publishing:
+# PyPI trusts this workflow, so no token is stored here.
+on:
+  push:
+    tags:
+      - "router-clients/python/v*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    defaults:
+      run:
+        working-directory: router-clients/python
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false # no dependencies, so nothing to cache
+
+      - name: check the tag
+        run: |
+          version=$(uv version --short)
+          [ "$GITHUB_REF_NAME" = "router-clients/python/v$version" ] ||
+            { echo "::error::$GITHUB_REF_NAME doesn't match version $version"; exit 1; }
+
+      - name: test
+        run: uv run --locked python -m unittest -v
+
+      # With no token set, uv publish uses trusted publishing on GitHub Actions.
+      - name: publish
+        run: |
+          uv build
+          uv publish
