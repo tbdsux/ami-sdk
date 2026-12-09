@@ -262,6 +262,7 @@ When you pass an output schema through `Options`, `Answer.Content` is the result
 | `youcom` | `/v1/answer` | none | Queries are limited to 400 characters. No structured output. |
 | `parallel` | Responses API | `reasoning.effort: medium`, about 15–20 s | Web search is always on. `Effort: "low"` takes about 5–10 s. |
 | `brave` | AI Grounding (`model: brave`) | citations on | `Answer` collects a stream, because Brave only sends citations when streaming. Citations have URLs but no titles. Needs Brave's Answers plan. |
+| `deepseek` | Chat Completions with the `deepseek_web_search` tool (`model: deepseek-flash`) | thinking off | `Thinking: true` runs deep thinking search, with up to about 20 searches and page reads. `Answer` collects a stream; `Raw` is the last event, whose `server_tool_calls` list every search. Billed by tokens only. |
 
 Not covered:
 - **Valyu:** its Answer API is deprecated, ends on December 17, 2026, and only streams. For a quick cited answer, use `valyu.Research` with `Mode: "instant"`, which usually takes under 30 seconds.
@@ -340,6 +341,7 @@ for chunk, err := range exa.New(ami.Config{APIKey: key}).AnswerStream(ctx, ami.A
 | `exa` | ✓ | ✓ | Research: progress events stream, but the whole report arrives in the final chunk. |
 | `perplexity` | ✓ | ✓ | Research streams in background mode, so a dropped stream can be resumed with `Research`. |
 | `parallel` | ✓ | | Parallel currently sends the whole answer as one chunk, then one chunk per citation. |
+| `deepseek` | ✓ | | Search progress arrives as progress chunks; citations arrive once, in the last chunk. |
 | `brave` | ✓ | ✓ | Brave's inline `<citation>` and progress tags are removed from the text, even when a tag is split across chunks. |
 | `tavily` | | ✓ | Text streams as it's written. There's no task ID, so a dropped stream can't be resumed. |
 | `youcom` | | ✓ | You.com streams status only; the report is fetched when the task completes. |

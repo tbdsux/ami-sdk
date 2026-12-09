@@ -62,6 +62,10 @@ func TestAnswerStream(t *testing.T) {
 			`{"choices":[{"delta":{"content":"lo<cita"}}]}`,
 			`{"choices":[{"delta":{"content":"tion>{\"url\":\"https://a.com\",\"number\":1}</citation>"}}]}`,
 			`{"choices":[{"delta":{"content":"<usage>{\"cost\":1}</usage>"}}]}`)}, urlOnly},
+		{call{"deepseek", "POST", "/chat/completions", `"tools":[{"type":"deepseek_web_search"}],"thinking":{"type":"disabled"}`, sse(
+			`{"choices":[{"delta":{"content":"Hel"}}],"server_tool_event":{"type":"call_started","step":0}}`,
+			`{"choices":[{"delta":{"content":"lo"}}]}`,
+			`{"choices":[{"delta":{"content":"","annotations":[{"type":"url_citation","url_citation":{"url":"https://a.com","title":"A","start_index":0,"end_index":5}}],"server_tool_calls":[]},"finish_reason":"stop"}]}`)}, cited},
 	}
 	if n := implementing[ami.AnswerStreamer](); len(cases) != n {
 		t.Fatalf("%d answer stream cases for %d answer streamers", len(cases), n)
@@ -166,12 +170,22 @@ func drainResearch(t *testing.T, s ami.ResearchStreamer) (string, []ami.Citation
 }
 
 func TestStreamErrorEvent(t *testing.T) {
-	s := serve[ami.AnswerStreamer](t, call{"exa", "POST", "/answer", "", sse(
-		`{"choices":[{"delta":{"content":"partial"}}]}`,
-		`{"tag":"ERROR","payload":{"error":{"code":500,"message":"model overloaded"}}}`)})
+	calls := []call{
+		{"exa", "POST", "/answer", "", sse(
+			`{"choices":[{"delta":{"content":"partial"}}]}`,
+			`{"tag":"ERROR","payload":{"error":{"code":500,"message":"model overloaded"}}}`)},
+		{"deepseek", "POST", "/chat/completions", "", sse(
+			`{"choices":[{"delta":{"content":"partial"}}]}`,
+			`{"choices":[],"error":{"message":"model overloaded","type":"server_error"}}`)},
+	}
 
-	text, _, _, err := httpx.Collect(s.AnswerStream(context.Background(), ami.AnswerRequest{Query: "q"}))
-	if err == nil || !strings.Contains(err.Error(), "model overloaded") || text != "partial" {
-		t.Fatalf("text=%q err=%v, want the partial text and the stream's error", text, err)
+	for _, c := range calls {
+		t.Run(c.provider, func(t *testing.T) {
+			s := serve[ami.AnswerStreamer](t, c)
+			text, _, _, err := httpx.Collect(s.AnswerStream(context.Background(), ami.AnswerRequest{Query: "q"}))
+			if err == nil || !strings.Contains(err.Error(), "model overloaded") || text != "partial" {
+				t.Fatalf("text=%q err=%v, want the partial text and the stream's error", text, err)
+			}
+		})
 	}
 }

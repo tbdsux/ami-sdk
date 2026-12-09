@@ -1,5 +1,6 @@
-// Package deepseek is a client for DeepSeek's Search and Fetch APIs.
-// Docs: https://api-docs.deepseek.com/guides/search/
+// Package deepseek is a client for DeepSeek's Search and Fetch APIs, and for
+// answers from its chat API with the built-in web search tool.
+// Docs: https://api-docs.deepseek.com/guides/search/ and https://api-docs.deepseek.com/guides/web_tools/
 package deepseek
 
 import (
@@ -11,7 +12,7 @@ import (
 
 const provider = "deepseek"
 
-// Client implements ami.Searcher and ami.Scraper.
+// Client implements ami.Searcher, ami.Scraper, ami.Answerer and ami.AnswerStreamer.
 type Client struct {
 	hc   *httpx.Client
 	base string
