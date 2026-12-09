@@ -14,6 +14,7 @@ import (
 	"github.com/tbdsux/ami-sdk/brightdata"
 	"github.com/tbdsux/ami-sdk/browserbase"
 	"github.com/tbdsux/ami-sdk/cloudflare"
+	"github.com/tbdsux/ami-sdk/deepseek"
 	"github.com/tbdsux/ami-sdk/exa"
 	"github.com/tbdsux/ami-sdk/firecrawl"
 	"github.com/tbdsux/ami-sdk/jina"
@@ -67,6 +68,7 @@ var providers = map[string]provider{
 	"perplexity":  {func(c ami.Config) any { return perplexity.New(c) }, "Authorization", "Bearer k"},
 	"serpapi":     {func(c ami.Config) any { return serpapi.New(c) }, "", ""}, // key is a query param
 	"searxng":     {func(c ami.Config) any { return searxng.New(c) }, "", ""},
+	"deepseek":    {func(c ami.Config) any { return deepseek.New(c) }, "Authorization", "Bearer k"},
 	"cloudflare": {func(c ami.Config) any {
 		return cloudflare.New(cloudflare.Config{AccountID: "acct", APIToken: c.APIKey, BaseURL: c.BaseURL})
 	}, "Authorization", "Bearer k"},
@@ -166,6 +168,8 @@ func TestSearch(t *testing.T) {
 		{call{"searxng", "GET", "/search", `format=json`,
 			`{"results":[{"url":"https://a.com","title":"T","content":"S"},{"url":"b"},{"url":"c"},{"url":"d"}]}`},
 			ami.Result{Title: "T", URL: "https://a.com", Snippet: "S"}, 3},
+		{call{"deepseek", "POST", "/v1/tools/search", `"count":3`,
+			`{"results":[{"rerank_score":2.4,"title":"T","url":"https://a.com","snippet":"S","summary":"long","content":"C","authority":3}]}`}, want, 1},
 		{call{"brightdata", "POST", "/request", `"zone":"serp","url":"https://www.google.com/search?q=golang`,
 			`{"organic":[{"title":"T","link":"https://a.com","description":"S"}]}`}, ami.Result{Title: "T", URL: "https://a.com", Snippet: "S"}, 1},
 	}
@@ -230,6 +234,7 @@ func TestScrape(t *testing.T) {
 			`[{"url":"https://a.com","content":"C","status":200,"error":null}]`}, noTitle},
 		{call{"cloudflare", "POST", "/client/v4/accounts/acct/browser-rendering/markdown", `"url":"https://a.com"`,
 			`{"success":true,"result":"C","meta":{"finalUrl":"https://a.com","status":200,"title":"T"}}`}, full},
+		{call{"deepseek", "POST", "/v1/tools/fetch", `"url":"https://a.com"`, `{"title":"T","content":"C"}`}, full},
 		{call{"brightdata", "POST", "/request", `"zone":"unlocker","url":"https://a.com","format":"raw","data_format":"markdown"`,
 			`C`}, noTitle},
 	}

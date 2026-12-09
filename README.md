@@ -1,8 +1,8 @@
 # ami-sdk
 
-A unified Go client for AI web search, scraping, crawling, answer and research APIs. It has one interface each for search, scrape, crawl, answers and research, plus streaming for answers and research. It covers 19 providers and uses only the standard library.
+A unified Go client for AI web search, scraping, crawling, answer and research APIs. It has one interface each for search, scrape, crawl, answers and research, plus streaming for answers and research. It covers 20 providers and uses only the standard library.
 
-Exa · Tavily · Parallel · Linkup · TinyFish · Firecrawl · Valyu · You.com · Serper · Jina · Olostep · Spider · Browserbase · Brave · Perplexity · SerpApi · SearXNG · Cloudflare Browser Rendering · Bright Data
+Exa · Tavily · Parallel · Linkup · TinyFish · Firecrawl · Valyu · You.com · Serper · Jina · Olostep · Spider · Browserbase · Brave · Perplexity · SerpApi · SearXNG · DeepSeek · Cloudflare Browser Rendering · Bright Data
 
 ## Install
 
@@ -35,6 +35,7 @@ Sign up with a provider, then create a key in its dashboard. The environment var
 | [Perplexity](https://www.perplexity.ai/api-platform) | [console.perplexity.ai/project/keys](https://console.perplexity.ai/project/keys) | [API key management](https://docs.perplexity.ai/docs/admin/api-key-management) | [docs.perplexity.ai](https://docs.perplexity.ai) |
 | [SerpApi](https://serpapi.com) | [serpapi.com/manage-api-key](https://serpapi.com/manage-api-key) | [Getting started](https://serpapi.com/blog/getting-started-with-serpapi-the-web-search-api/) | [serpapi.com/search-api](https://serpapi.com/search-api) |
 | [SearXNG](https://github.com/searxng/searxng) | no key, self-hosted | [Installation](https://docs.searxng.org/admin/installation.html) | [Search API](https://docs.searxng.org/dev/search_api.html) |
+| [DeepSeek](https://www.deepseek.com) | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) | [Your first API call](https://api-docs.deepseek.com) | [Search & Fetch](https://api-docs.deepseek.com/guides/search/) |
 | [Cloudflare](https://www.cloudflare.com/products/browser-run/) | [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) | [Get started](https://developers.cloudflare.com/browser-run/get-started/), [find your account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/) | [API reference](https://developers.cloudflare.com/api/resources/browser_rendering/) |
 | [Bright Data](https://brightdata.com) | [brightdata.com/cp/setting/users](https://brightdata.com/cp/setting/users) | [Authentication](https://docs.brightdata.com/api-reference/authentication) | [docs.brightdata.com](https://docs.brightdata.com) |
 
@@ -419,6 +420,7 @@ c := exa.New(ami.Config{
 | `perplexity`  | `PERPLEXITY_API_KEY`                                                     | not available                                                         | Search only. Returns ranked results, not a generated answer. `Limit` is capped at 20.                                                                                                                                  |
 | `serpapi`     | `SERPAPI_API_KEY`                                                        | not available                                                         | Search only. Google by default; set `Engine` for Bing, DuckDuckGo or Baidu. Google gives about 10 results per page, and `Limit` trims them.                                                                            |
 | `searxng`     | `SEARXNG_URL`                                                            | not available                                                         | Search only. `New(ami.Config{BaseURL: url})` points at your instance and takes no key. Your instance must list `json` under `search.formats` in `settings.yml`. `Limit` trims results.                                                  |
+| `deepseek`    | `DEEPSEEK_API_KEY`                                                       | `NeedContent: true`                                                   | `Limit` maxes out at 50. Put operators like `site:` and `after:2025` in the query.                                                                                                                                                      |
 | `cloudflare`  | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`                          | n/a (scrape only)                                                     | `New(cloudflare.Config{AccountID: id, APIToken: token})`. The token needs the Browser Rendering - Edit permission. The markdown may start with YAML frontmatter.                                                                                     |
 | `brightdata`  | `BRIGHTDATA_API_KEY`, `BRIGHTDATA_SERP_ZONE`, `BRIGHTDATA_UNLOCKER_ZONE` | not available                                                         | `New(brightdata.Config{APIKey: key, SerpZone: …, UnlockerZone: …})`. Search uses Google through the SERP zone, and `Limit` trims results. Scrape returns markdown through Web Unlocker. A scrape can take about 150 s, so give `ctx` at least 160 s. |
 

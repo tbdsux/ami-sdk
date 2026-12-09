@@ -20,6 +20,7 @@ import (
 	"github.com/tbdsux/ami-sdk/brightdata"
 	"github.com/tbdsux/ami-sdk/browserbase"
 	"github.com/tbdsux/ami-sdk/cloudflare"
+	"github.com/tbdsux/ami-sdk/deepseek"
 	"github.com/tbdsux/ami-sdk/exa"
 	"github.com/tbdsux/ami-sdk/firecrawl"
 	"github.com/tbdsux/ami-sdk/jina"
@@ -65,6 +66,8 @@ var live = []liveProvider{
 		func(v []string) any { return perplexity.New(ami.Config{APIKey: v[0]}) }},
 	{"serpapi", []string{"SERPAPI_API_KEY"}, func(v []string) any { return serpapi.New(ami.Config{APIKey: v[0]}) }},
 	{"searxng", []string{"SEARXNG_URL"}, func(v []string) any { return searxng.New(ami.Config{BaseURL: v[0]}) }},
+	{"deepseek", []string{"DEEPSEEK_API_KEY"},
+		func(v []string) any { return deepseek.New(ami.Config{APIKey: v[0]}) }},
 	{"cloudflare", []string{"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"},
 		func(v []string) any {
 			return cloudflare.New(cloudflare.Config{AccountID: v[0], APIToken: v[1]})

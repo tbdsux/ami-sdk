@@ -9,6 +9,7 @@ import (
 	"github.com/tbdsux/ami-sdk/brightdata"
 	"github.com/tbdsux/ami-sdk/browserbase"
 	"github.com/tbdsux/ami-sdk/cloudflare"
+	"github.com/tbdsux/ami-sdk/deepseek"
 	"github.com/tbdsux/ami-sdk/exa"
 	"github.com/tbdsux/ami-sdk/firecrawl"
 	"github.com/tbdsux/ami-sdk/jina"
@@ -173,6 +174,10 @@ var registry = []*providerDef{
 		Name: "searxng", Label: "SearXNG", KeyURL: "https://docs.searxng.org/admin/installation.html",
 		Fields: []field{{Key: "base_url", Label: "Instance URL", Placeholder: "https://searx.example.org"}},
 		New:    func(c conf) any { return searxng.New(c.sdk()) },
+	},
+	{
+		Name: "deepseek", Label: "DeepSeek", KeyURL: "https://platform.deepseek.com/api_keys",
+		Fields: keyed, New: func(c conf) any { return deepseek.New(c.sdk()) },
 	},
 	{
 		Name: "cloudflare", Label: "Cloudflare", KeyURL: "https://dash.cloudflare.com/profile/api-tokens",
