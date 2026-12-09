@@ -38,6 +38,10 @@ func TestAnswer(t *testing.T) {
 			`{"choices":[{"delta":{"content":"A"}}]}`,
 			`{"choices":[{"delta":{"content":"<citation>{\"url\":\"https://a.com\",\"number\":1}</citation>"}}]}`)},
 			ami.Answer{Content: "A", Citations: []ami.Citation{{URL: "https://a.com"}}}},
+		{call{"deepseek", "POST", "/chat/completions", `"stream":true`, sse(
+			`{"choices":[{"delta":{"content":"A"}}]}`,
+			`{"choices":[{"delta":{"content":"","annotations":[{"type":"url_citation","url_citation":{"url":"https://a.com","title":"T"}}]},"finish_reason":"stop"}]}`)},
+			ami.Answer{Content: "A", Citations: []ami.Citation{{Title: "T", URL: "https://a.com"}}}},
 	}
 	if n := implementing[ami.Answerer](); len(cases) != n {
 		t.Fatalf("%d answer cases for %d answerers", len(cases), n)
