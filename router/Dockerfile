@@ -4,17 +4,25 @@
 #   docker build -f router/Dockerfile -t ami-router .
 # compose.yaml in this folder does that for you.
 
-FROM golang:1.27 AS build
+# The build stage runs on the build machine's platform and cross-compiles, so building
+# for another architecture (an amd64 server from an arm64 Mac) needs no emulation:
+#   docker buildx build --platform linux/amd64 -f router/Dockerfile -t ami-router .
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 
-# Download modules in their own layer, so code changes don't download them again.
+# Download modules in their own step, into a build cache that code changes don't invalidate.
 COPY go.mod ./
 COPY router/go.mod router/go.sum ./router/
-RUN cd router && go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cd router && go mod download
 
 COPY . .
 # PocketBase uses a pure-Go SQLite, so the binary is static.
-RUN cd router && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ami-router .
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    cd router && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /out/ami-router .
 
 FROM alpine:3
 # ca-certificates for HTTPS calls to providers, tzdata for log times.
