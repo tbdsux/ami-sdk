@@ -8,9 +8,24 @@ services:
     image: ami-router
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      # Behind a reverse proxy on the same host, set AMI_PORT=127.0.0.1:8090 in .env,
+      # so the router is reachable only through the proxy's HTTPS.
+      - "${AMI_PORT:-8090}:8090"
     volumes:
       - pb_data:/pb_data
+    # PocketBase writes only to /pb_data; /tmp takes large uploads.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Docker keeps container logs forever by default; request logs live in PocketBase anyway.
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   pb_data:

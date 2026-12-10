@@ -46,7 +46,8 @@ The logs show the setup link. On a remote server, replace `localhost` in the lin
 - **Updating:** `docker compose up -d --build` rebuilds the image from your checkout and restarts the container.
 - **Building without Compose:** the image builds from the repository root, because the router uses the SDK in the parent folder: `docker build -f router/Dockerfile -t ami-router .`
 - **Building for another architecture,** such as an amd64 server from an Apple Silicon Mac, cross-compiles without emulation: `docker buildx build --platform linux/amd64 -f router/Dockerfile -t ami-router .`
-- **The container** runs as a non-root user (uid 10001), listens on port 8090, and reports its health from `/api/health`.
+- **Port:** Compose publishes 8090 on every interface. Set `AMI_PORT=127.0.0.1:8090` in `router/.env` to reach it only from the host, behind a reverse proxy.
+- **The container** runs as a non-root user (uid 10001) with a read-only root filesystem and no capabilities, listens on port 8090, and reports its health from `/api/health`. Only `/pb_data` and `/tmp` are writable. Docker keeps the last 30 MB of its logs.
 
 ### HTTPS
 
