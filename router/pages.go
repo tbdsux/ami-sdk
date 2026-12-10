@@ -388,8 +388,35 @@ func deleteKey(e *core.RequestEvent) error {
 	return renderKeys(e, "key_list", view{})
 }
 
+// playgroundProvider is a provider the playground can pin a run to. Serves
+// lists the endpoints it can take, space-separated for the page's script.
+type playgroundProvider struct {
+	*providerDef
+	Serves string
+}
+
 func playgroundPage(e *core.RequestEvent) error {
-	return render(e, "playground", view{"Capabilities": capabilities, "Providers": registry})
+	// Asks candidates, so the list holds only what the router accepts for a pinned run.
+	serves := map[string][]string{}
+	for _, c := range capabilities {
+		cands, err := candidates(e.App, c, "")
+		if err != nil {
+			return err
+		}
+
+		for _, cand := range cands {
+			serves[cand.name] = append(serves[cand.name], c)
+		}
+	}
+
+	var providers []playgroundProvider
+	for _, def := range registry {
+		if s := serves[def.Name]; s != nil {
+			providers = append(providers, playgroundProvider{def, strings.Join(s, " ")})
+		}
+	}
+
+	return render(e, "playground", view{"Capabilities": capabilities, "Providers": providers})
 }
 
 // playgroundSubmit runs a request through the router from the dashboard, without an API key.

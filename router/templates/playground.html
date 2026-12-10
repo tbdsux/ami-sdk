@@ -1,6 +1,7 @@
 {{define "playground"}}{{template "top" .}}
 <h1 class="page-title">Playground</h1>
 <p class="lead">Send a request through the router, the same way <code>/v1</code> does. These are real calls and use provider credits.</p>
+{{if not .Providers}}<p class="mt-2 text-muted-foreground">No provider is set up yet. <a href="/providers" class="underline underline-offset-4">Add one</a> to send a request.</p>{{end}}
 <form hx-post="/playground" hx-target="#result" hx-disabled-elt="find footer button" hx-indicator="#running" class="card mt-8 overflow-visible">
   <section class="grid gap-4">
     <div class="grid items-start gap-4 sm:grid-cols-3">
@@ -37,7 +38,7 @@
           <div data-popover aria-hidden="true">
             <div role="listbox" id="provider-listbox" aria-labelledby="provider" class="max-h-72 overflow-y-auto">
               <div role="option" data-value="" aria-selected="true">By routing order</div>
-              {{range .Providers}}<div role="option" data-value="{{.Name}}">{{.Label}}</div>{{end}}
+              {{range .Providers}}<div role="option" data-value="{{.Name}}" data-serves="{{.Serves}}">{{.Label}}</div>{{end}}
             </div>
           </div>
           <input type="hidden" name="provider" value="">
@@ -54,10 +55,38 @@
     </div>
   </section>
   <footer class="gap-3 border-t">
-    <button class="btn">Send request</button>
+    <button class="btn" {{if not .Providers}}disabled{{end}}>Send request</button>
     <span id="running" class="htmx-indicator text-sm text-muted-foreground">Waiting for the provider…</span>
+    <span id="unserved" class="text-sm text-muted-foreground" hidden>No provider serves this endpoint.
+      <a href="/routing" class="underline underline-offset-4">Check routing</a>.</span>
   </footer>
 </form>
+<script>
+  // Lists only the providers that serve the chosen endpoint. Basecoat re-reads the options each time a list opens, so
+  // aria-disabled also keeps the keys off the hidden ones.
+  (() => {
+    const endpoint = document.getElementById("capability").closest(".select");
+    const provider = document.getElementById("provider").closest(".select");
+    const send = provider.closest("form").querySelector("footer button");
+    const filter = () => {
+      const capability = endpoint.querySelector("input").value;
+      let served = false;
+      for (const o of provider.querySelectorAll("[data-serves]")) {
+        const ok = o.dataset.serves.split(" ").includes(capability);
+        o.hidden = !ok;
+        o.setAttribute("aria-disabled", !ok);
+        served ||= ok;
+        if (!ok && o.getAttribute("aria-selected") === "true") provider.selectByValue("");
+      }
+
+      send.disabled = !served;
+      document.getElementById("unserved").hidden = served || !provider.querySelector("[data-serves]");
+    };
+
+    endpoint.addEventListener("change", filter);
+    filter();
+  })();
+</script>
 <div id="result" class="mt-6" aria-live="polite"></div>
 {{template "bottom" .}}{{end}}
 
