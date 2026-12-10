@@ -102,3 +102,47 @@ func disable(t testing.TB, app *tests.TestApp, name string) {
 		t.Fatal(err)
 	}
 }
+
+func TestProviderSwitch(t *testing.T) {
+	cases := []struct {
+		name   string
+		seeded bool
+		body   string
+		want   bool
+	}{
+		// The switch is locked until then, so the browser sends no "enabled".
+		{"saving keys the first time turns the provider on", false, "api_key=k", true},
+		{"a set-up provider can be turned off", true, "api_key=", false},
+		{"and on again", true, "api_key=&enabled=on", true},
+	}
+
+	for _, c := range cases {
+		s := tests.ApiScenario{
+			Name:            c.name,
+			Method:          http.MethodPost,
+			URL:             "/providers/exa",
+			Body:            strings.NewReader(c.body),
+			Headers:         map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{"Saved"},
+		}
+
+		s.BeforeTestFunc = signIn("member@example.com", s.Headers)
+		s.TestAppFactory = func(t testing.TB) *tests.TestApp {
+			app := usersApp(t)
+			if c.seeded {
+				seed(t, app, [2]string{"exa", ""})
+			}
+
+			return app
+		}
+
+		s.AfterTestFunc = func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			if got := findProvider(app, "exa").GetBool("enabled"); got != c.want {
+				t.Errorf("enabled = %v, want %v", got, c.want)
+			}
+		}
+
+		s.Test(t)
+	}
+}

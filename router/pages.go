@@ -94,7 +94,7 @@ type providerView struct {
 }
 
 func newProviderView(def *providerDef, rec *core.Record) providerView {
-	v := providerView{providerDef: def, Enabled: true, Values: conf{}, Saved: map[string]bool{}}
+	v := providerView{providerDef: def, Values: conf{}, Saved: map[string]bool{}}
 	if rec == nil {
 		return v
 	}
@@ -189,7 +189,8 @@ func saveProvider(e *core.RequestEvent) error {
 	}
 
 	rec.Set("config", c)
-	rec.Set("enabled", e.Request.FormValue("enabled") != "")
+	// A provider turns on when its keys are first saved; after that its switch decides.
+	rec.Set("enabled", rec.IsNew() || e.Request.FormValue("enabled") != "")
 
 	return saveAndRenderProvider(e, def, rec)
 }

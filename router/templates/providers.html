@@ -52,7 +52,9 @@
     </div>
     <footer class="flex flex-wrap items-center gap-2 border-t px-4 py-3">
       <div class="field me-auto w-auto" data-orientation="horizontal">
-        <input type="checkbox" role="switch" id="{{.Name}}-enabled" name="enabled" {{if .Enabled}}checked{{end}}>
+        {{/* Off and locked until the keys are saved, which turns the provider on. */}}
+        <input type="checkbox" role="switch" id="{{.Name}}-enabled" name="enabled" {{if .Enabled}}checked{{end}}
+          {{if not .Configured}}disabled{{end}}>
         <label for="{{.Name}}-enabled">Enabled</label>
       </div>
       {{with .Msg}}<span class="text-sm text-muted-foreground" role="status">{{.}}</span>{{end}}
