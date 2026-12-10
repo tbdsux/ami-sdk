@@ -13,9 +13,7 @@
   <summary class="grid cursor-pointer list-none gap-2 p-4 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
     <span class="flex items-center gap-2">
       <span class="me-auto font-medium">{{.Label}}</span>
-      {{if not .Configured}}<span class="text-xs text-muted-foreground">Not set up</span>
-      {{else if .Enabled}}<span class="badge">Active</span>
-      {{else}}<span class="badge" data-variant="secondary">Off</span>{{end}}
+      {{template "provider_status" $}}
       <span class="flex text-muted-foreground transition-transform group-open:rotate-180">{{template "icon" "arrow-down-01"}}</span>
     </span>
     <span class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -52,9 +50,12 @@
     </div>
     <footer class="flex flex-wrap items-center gap-2 border-t px-4 py-3">
       <div class="field me-auto w-auto" data-orientation="horizontal">
-        {{/* Off and locked until the keys are saved, which turns the provider on. */}}
+        {{/* Off and locked until the keys are saved, which turns the provider on. After that it saves the moment it
+             flips, swapping only the badge so unsaved fields keep their input; a failed save flips it back. */}}
         <input type="checkbox" role="switch" id="{{.Name}}-enabled" name="enabled" {{if .Enabled}}checked{{end}}
-          {{if not .Configured}}disabled{{end}}>
+          {{if not .Configured}}disabled{{end}} hx-post="/providers/{{.Name}}/enabled" hx-params="enabled"
+          hx-target="#provider-{{.Name}}-status" hx-swap="outerHTML"
+          hx-on::after-request="if (!event.detail.successful) this.checked = !this.checked">
         <label for="{{.Name}}-enabled">Enabled</label>
       </div>
       {{with .Msg}}<span class="text-sm text-muted-foreground" role="status">{{.}}</span>{{end}}
@@ -67,4 +68,13 @@
     </footer>
   </form>
 </details>
+{{end}}{{end}}
+
+{{/* provider_status is the badge in a card's header; the Enabled switch swaps it. */}}
+{{define "provider_status"}}{{with .P}}
+<span id="provider-{{.Name}}-status" class="contents">
+  {{if not .Configured}}<span class="text-xs text-muted-foreground">Not set up</span>
+  {{else if .Enabled}}<span class="badge">Active</span>
+  {{else}}<span class="badge" data-variant="secondary">Off</span>{{end}}
+</span>
 {{end}}{{end}}

@@ -69,6 +69,7 @@ func bindRoutes(r *router.Router[*core.RequestEvent]) {
 	d.GET("/{$}", overviewPage)
 	d.GET("/providers", providersPage)
 	d.POST("/providers/{name}", saveProvider)
+	d.POST("/providers/{name}/enabled", setProviderEnabled)
 	d.DELETE("/providers/{name}", deleteProvider)
 	d.GET("/routing", routingPage)
 	d.POST("/routing/{id}/move", moveRouteHandler)

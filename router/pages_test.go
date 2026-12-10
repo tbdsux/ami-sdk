@@ -146,3 +146,51 @@ func TestProviderSwitch(t *testing.T) {
 		s.Test(t)
 	}
 }
+
+func TestProviderEnabledSwitch(t *testing.T) {
+	cases := []struct {
+		name    string
+		seeded  bool
+		body    string
+		status  int
+		content string
+		want    bool
+	}{
+		{"flipping the switch off saves it", true, "", http.StatusOK, ">Off<", false},
+		{"flipping it on saves it", true, "enabled=on", http.StatusOK, ">Active<", true},
+		{"a provider not set up can't be switched", false, "enabled=on", http.StatusBadRequest, "keys first", false},
+	}
+
+	for _, c := range cases {
+		s := tests.ApiScenario{
+			Name:            c.name,
+			Method:          http.MethodPost,
+			URL:             "/providers/exa/enabled",
+			Body:            strings.NewReader(c.body),
+			Headers:         map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+			ExpectedStatus:  c.status,
+			ExpectedContent: []string{c.content},
+			// Only the badge comes back, so the card's fields keep what was typed.
+			NotExpectedContent: []string{"<form", "<details"},
+		}
+
+		s.BeforeTestFunc = signIn("member@example.com", s.Headers)
+		s.TestAppFactory = func(t testing.TB) *tests.TestApp {
+			app := usersApp(t)
+			if c.seeded {
+				seed(t, app, [2]string{"exa", ""})
+			}
+
+			return app
+		}
+
+		s.AfterTestFunc = func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			rec := findProvider(app, "exa")
+			if got := rec != nil && rec.GetBool("enabled"); got != c.want {
+				t.Errorf("enabled = %v, want %v", got, c.want)
+			}
+		}
+
+		s.Test(t)
+	}
+}

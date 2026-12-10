@@ -209,6 +209,28 @@ func saveAndRenderProvider(e *core.RequestEvent, def *providerDef, rec *core.Rec
 	return render(e, "provider_card", view{"P": v})
 }
 
+// setProviderEnabled saves a set-up provider's switch as soon as it flips.
+// It sends back only the card's status badge, so unsaved fields keep what was typed.
+func setProviderEnabled(e *core.RequestEvent) error {
+	def := providerByName[e.Request.PathValue("name")]
+	if def == nil {
+		return e.NotFoundError("unknown provider", nil)
+	}
+
+	rec := findProvider(e.App, def.Name)
+	if rec == nil {
+		return e.BadRequestError("save the provider's keys first", nil)
+	}
+
+	rec.Set("enabled", e.Request.FormValue("enabled") != "")
+
+	if err := e.App.Save(rec); err != nil {
+		return err
+	}
+
+	return render(e, "provider_status", view{"P": newProviderView(def, rec)})
+}
+
 // deleteProvider removes a provider's keys; its routes go with it (cascade delete).
 func deleteProvider(e *core.RequestEvent) error {
 	def := providerByName[e.Request.PathValue("name")]
